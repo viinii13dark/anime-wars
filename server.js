@@ -100,19 +100,3 @@ setInterval(()=>{for(const [code,s] of salas){
  if(Date.now()-s.ts>6*3600e3){s.p.forEach(p=>p.res?.end());salas.delete(code)}
  else s.p.forEach(p=>p.res?.write(": ping\n\n"));
 }},20000);
-if (u.pathname.startsWith("/assets/characters/")) {
-  const fileName = path.basename(u.pathname);
-  if (!/^[a-zA-Z0-9._-]+$/.test(fileName)) {
-    res.writeHead(400);
-    return res.end("Inválido");
-  }
-  const imgPath = path.join(__dirname, "assets", "characters", fileName);
-  if (!fs.existsSync(imgPath)) {
-    res.writeHead(404);
-    return res.end("Não encontrado");
-  }
-  const ext = path.extname(fileName).toLowerCase();
-  const mime = ext === ".svg" ? "image/svg+xml" : ext === ".png" ? "image/png" : "image/jpeg";
-  res.writeHead(200, { "Content-Type": mime, "Cache-Control": "public, max-age=86400" });
-  return fs.createReadStream(imgPath).pipe(res);
-}
