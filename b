@@ -1,11 +1,3 @@
-{
-  "name": "anime-card-war-claude",
-  "version": "0.3.0",
-  "private": true,
-  "scripts": { "start": "node server.js" },
-  "engines": { "node": ">=18" }
-}
-
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -319,3 +311,11 @@ setInterval(()=>{for(const [code,s] of salas){
  if(Date.now()-s.ts>6*3600e3){s.p.forEach(p=>p.res?.end());salas.delete(code)}
  else s.p.forEach(p=>p.res?.write(": ping\n\n"));
 }},20000);
+
+{
+  "name": "anime-card-war-claude",
+  "version": "0.3.0",
+  "private": true,
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}
