@@ -151,3 +151,8 @@ render();
 </script>
 </body>
 </html>
+<div class="art" data-zoom="${c.id}" title="Ampliar" style="overflow:hidden;padding:0">
+  <img src="/assets/characters/${c.id}.jpg" alt="${c.nome}"
+       style="width:100%;height:100%;object-fit:cover;display:block"
+       onerror="this.replaceWith(document.createTextNode('${c.nome[0]}'))">
+</div>
