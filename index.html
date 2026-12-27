@@ -32,16 +32,28 @@ dialog::backdrop{background:#000b}
 dialog .art{height:320px;font-size:80px}
 .art img{width:100%;height:100%;min-height:0;object-fit:contain}
 .art{grid-template:100%/100%;justify-items:center;align-items:center}
+.card{position:relative}
+.card.queimando{border-color:#ff7a18;animation:queima .6s infinite alternate}@keyframes queima{from{box-shadow:0 0 8px #ff7a18}to{box-shadow:0 -6px 26px #ff3d00}}
+.card.parada{filter:saturate(.3) brightness(1.1);border-color:#8fe3ff;box-shadow:0 0 18px #8fe3ff}
+.status{display:flex;flex-wrap:wrap;gap:4px;font-size:11px}.status span{border:1px solid var(--line);border-radius:6px;padding:1px 5px}
+.part{position:fixed;border-radius:50% 50% 50% 50%/65% 65% 35% 35%;pointer-events:none;z-index:30}
+.dano{position:fixed;z-index:31;font-size:30px;pointer-events:none;translate:-50% 0;text-shadow:0 0 8px #000,0 2px 2px #000;animation:sobe 1.1s forwards}@keyframes sobe{to{transform:translateY(-60px);opacity:0}}
+.palco{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle,color-mix(in srgb,var(--c) 45%,transparent),#000d 70%)}
+.palco h2{font-size:26px;text-shadow:0 0 16px var(--c)}
+.palco-carta{width:min(230px,70vw);animation:entra .45s cubic-bezier(.2,1.5,.4,1)}@keyframes entra{from{transform:scale(.2) rotate(-8deg);opacity:0}}
+.palco-carta .stats,.palco-carta .dim,.palco-carta .warn{display:none}.palco-carta .art{height:260px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
 <body>
 <h1>ANIME CARD WAR CLAUDE</h1>
-<div class="dim">Versão 0.3: online com sala por código</div>
+<div class="dim">Versão 0.4: habilidades, animações e partidas mais rápidas</div>
 <div class="bar"><button id="tabCol">Coleção</button><button id="tabMesa">Jogar online</button></div>
 <main id="view"></main>
 <dialog id="zoom"></dialog>
 <script src="cartas.js"></script>
+<script src="regras.js"></script>
+<script src="anim.js"></script>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
@@ -75,7 +87,7 @@ function lista(){
  $("list").innerHTML=h;
 }
 
-let V=null,sess=null,es=null,sel=null,erro="",online=true;
+let V=null,sess=null,es=null,sel=null,mira=null,visto=null,erro="",online=true,fila=Promise.resolve();
 try{sess=JSON.parse(sessionStorage.getItem("war"))}catch{}
 const salvar=()=>{try{sessionStorage.setItem("war",JSON.stringify(sess))}catch{}};
 async function api(url,body){
@@ -86,7 +98,15 @@ async function api(url,body){
 function conectar(){
  es?.close();
  es=new EventSource(`/api/eventos?code=${sess.code}&token=${sess.token}`);
- es.onmessage=e=>{V=JSON.parse(e.data);online=true;sel=null;if(ui.tab==="mesa")mesa()};
+ es.onmessage=e=>{const novo=JSON.parse(e.data);online=true;
+  // as animações entram em fila; o que morre só some depois delas
+  fila=fila.then(async()=>{
+   const animaveis=visto!==null&&novo.seq>visto&&ui.tab==="mesa";visto=novo.seq;sel=null;mira=null;
+   const antes=novo.ev.filter(x=>x.t!=="invocar"),depois=novo.ev.filter(x=>x.t==="invocar");
+   if(animaveis&&V)await animar(antes);
+   V=novo;if(ui.tab==="mesa")mesa();
+   if(animaveis)await animar(depois);
+  }).catch(console.error)};
  // Só esquece a sala se o servidor confirmar que ela não existe
  es.onerror=()=>{online=false;if(ui.tab==="mesa")mesa();if(es.readyState===2)setTimeout(verificar,3000)};
 }
@@ -96,9 +116,8 @@ async function verificar(){
   j.existe?conectar():sair("A sala não existe mais. Crie outra.")}
  catch{setTimeout(verificar,3000)}
 }
-function sair(msg=""){es?.close();es=sess=V=null;sel=null;erro=msg;salvar();if(ui.tab==="mesa")mesa()}
+function sair(msg=""){es?.close();es=sess=V=visto=mira=null;sel=null;erro=msg;salvar();if(ui.tab==="mesa")mesa()}
 async function entrar(url,body){const j=await api(url,body);if(j){sess=j;salvar();conectar()}mesa()}
-const dano=(a,d)=>Math.max(200,a.atk-d.def);
 function mesa(){
  const aviso=erro?`<p class="warn">${erro}</p>`:"";
  if(!sess){
@@ -109,32 +128,49 @@ function mesa(){
  if(!V){$("view").innerHTML="<p>Conectando...</p>"+sairBtn;return}
  if(!V.pronto){$("view").innerHTML=`<h2>Sala ${V.code}</h2><p>Mande este link para seu amigo:</p><p><b>${location.origin}/?sala=${V.code}</b></p><p class="dim">Esperando ele entrar...</p>`+sairBtn;return}
  const eu=V.eu,ini=1-eu,minha=V.turn===eu,me=V.p[eu],o=V.p[ini];
- const campo=i=>V.p[i].field.map((f,k)=>{
+ const atacante=me.field.find(f=>f.u===sel);
+ const campo=i=>V.p[i].field.map(f=>{
   let btn="";
-  if(i===eu&&minha&&V.fim===null)btn=`<button data-act="sel" data-k="${k}" class="${sel===k?"on":""}" ${f.atacou||V.rodada===1?"disabled":""}>${f.atacou?"Já atacou":sel===k?"Escolha o alvo":"Atacar"}</button>`;
-  else if(i===ini&&sel!==null)btn=`<button data-act="atacar" data-k="${k}">Atacar esta (−${fmt(dano(byId[me.field[sel].id],byId[f.id]))} HP)</button>`;
-  return cardHTML(byId[f.id],{hp:f.hp,extra:btn})}).join("")||'<span class="dim">Vazio</span>';
+  if(i===eu&&minha&&V.fim===null){
+   const c=byId[f.id];
+   btn=`<div class="bar"><button data-act="sel" data-k="${f.u}" class="${sel===f.u?"on":""}" ${f.atacou||f.par||V.rodada===1?"disabled":""}>${f.par?"Paralisado":f.atacou?"Já atacou":sel===f.u?"Escolha o alvo":"Atacar"}</button>`+
+    (f.id in REGRAS.ATIVAS?`<button data-act="hab" data-k="${f.u}" class="${mira?.u===f.u?"on":""}" ${f.usou||f.par?"disabled":""}>${f.usou?"Usada":mira?.u===f.u?"Cancelar":"Habilidade"}</button>`:`<span class="dim">${f.id===23?"ROOM: regra a definir":"Automática: "+REGRAS.AUTO[f.id]}</span>`)+"</div>";
+  }else if(i===ini&&mira)btn=`<button data-act="mirar" data-k="${f.u}" ${mira.alvos.includes(f.u)?"disabled":""}>Mirar habilidade</button>`;
+  else if(i===ini&&atacante)btn=`<button data-act="atacar" data-k="${f.u}">Atacar esta (−${fmt(REGRAS.danoDe(atacante,f))} HP)</button>`;
+  const st=[`ATK atual ${fmt(REGRAS.atkDe(f))}`,f.fogo&&"🔥 queimando",f.par&&"❄️ paralisado",f.fraco&&"🌀 enfraquecido",f.escudo&&"🛡️ anula o próximo",f.barreira&&"🛡️ Susanoo 800",f.kamui!==null&&"🌀 Kamui pronto",f.prox&&"⚡ ataque reforçado"].filter(Boolean);
+  return cardHTML(byId[f.id],{hp:f.hp,extra:`<div class="status">${st.map(x=>`<span>${x}</span>`).join("")}</div>`+btn})
+   .replace('<div class="card ',`<div data-u="${f.u}" class="card ${f.fogo?"queimando ":""}${f.par?"parada ":""}`)}).join("")||'<span class="dim">Vazio</span>';
  const cab=(i,n)=>`<b>${n}</b> · Vida ${fmt(V.p[i].vida)} HP · Deck ${V.p[i].deck} · Mão ${V.p[i].mao}`;
  const cem=i=>`<div class="dim">Cemitério (${V.p[i].grave.length}): ${V.p[i].grave.map(id=>byId[id].nome).join(", ")||"vazio"}</div>`;
  $("view").innerHTML=`${aviso}${online?"":'<p class="warn">Reconectando...</p>'}
  <h2>${V.fim!==null?(V.fim===eu?"Você venceu!":"Você perdeu."):minha?"Sua vez":"Vez do adversário"}</h2><p class="dim">Sala ${V.code}. ${V.log}</p>
  <section class="player ${minha?"":"turn"}">${cab(ini,"Adversário")}<div class="field grid">${campo(ini)}</div>
- ${sel!==null&&!o.field.length?'<div class="bar"><button data-act="direto">Atacar a vida do adversário</button></div>':""}${cem(ini)}</section>
+ ${atacante&&!o.field.length?'<div class="bar"><button data-act="direto">Atacar a vida do adversário</button></div>':""}${cem(ini)}</section>
  <section class="player ${minha?"turn":""}">${cab(eu,"Você")}<div class="field grid">${campo(eu)}</div>
  ${minha&&V.fim===null?'<div class="bar"><button data-act="passar">Passar a vez</button></div>':""}
  <h2>Sua mão</h2><div class="grid">${me.hand.map((id,k)=>cardHTML(byId[id],{extra:`<button data-act="invocar" data-k="${k}" ${!minha||V.fim!==null||V.invocou||me.field.length>=5?"disabled":""}>Invocar</button>`})).join("")}</div>${cem(eu)}</section>
- <p class="dim">Regras provisórias: dano = ATK − DEF (mínimo 200). Vida só com o campo inimigo vazio. 1 compra por turno, até 5 em campo, sem ataque no primeiro turno. Habilidades ainda não funcionam.</p>`+sairBtn;
+ <p class="dim">Dano = ATK − metade da DEF (mínimo 500). Carta derrotada tira 1.000 de vida do dono, mais o dano que sobrar do ataque. Cada habilidade funciona uma vez por carta. 1 compra por turno, até 5 em campo, sem ataque no primeiro turno.</p>`+sairBtn;
 }
 async function act(d){
  erro="";
  if(d.act==="criar")return entrar("/api/sala",{});
  if(d.act==="entrar")return entrar("/api/entrar",{code:$("cod").value.trim().toUpperCase()});
  if(d.act==="sair")return sair();
- if(d.act==="sel"){sel=sel===+d.k?null:+d.k;return mesa()}
- const body={...sess,act:d.act,k:+d.k};
- if(d.act==="atacar"){body.a=sel;body.d=+d.k}
- if(d.act==="direto")body.a=sel;
- await api("/api/acao",body);mesa();
+ const enviar=async extra=>{await api("/api/acao",{...sess,...extra});if(erro)mesa()};
+ if(d.act==="sel"){sel=sel===+d.k?null:+d.k;mira=null;return mesa()}
+ if(d.act==="hab"||d.act==="mirar"){
+  const inimigos=V.p[1-V.eu].field.length;
+  if(d.act==="hab"){
+   if(mira?.u===+d.k){mira=null;return mesa()}
+   const id=V.p[V.eu].field.find(f=>f.u===+d.k).id;
+   mira={u:+d.k,alvos:[],n:Math.min(REGRAS.ATIVAS[id],inimigos)};sel=null;
+  }else mira.alvos.push(+d.k);
+  if(mira.alvos.length<mira.n)return mesa();
+  const m=mira;mira=null;return enviar({act:"habilidade",a:m.u,alvos:m.alvos});
+ }
+ if(d.act==="atacar")return enviar({act:"atacar",a:sel,d:+d.k});
+ if(d.act==="direto")return enviar({act:"direto",a:sel});
+ return enviar({act:d.act,k:+d.k});
 }
 function render(){
  $("tabCol").classList.toggle("on",ui.tab==="col");$("tabMesa").classList.toggle("on",ui.tab==="mesa");
