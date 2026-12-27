@@ -4,7 +4,8 @@ const {CARDS,byId}=require("./cartas.js");
 const {responderFoto}=require("./busca-fotos.js");
 const {jogar,ESP}=require("./regras.js");
 const salas=new Map();
-const FILES={"/":["index.html","text/html"],"/cartas.js":["cartas.js","text/javascript"],"/regras.js":["regras.js","text/javascript"],"/anim.js":["anim.js","text/javascript"]};
+const FILES={"/":["index.html","text/html"],"/cartas.js":["cartas.js","text/javascript"],"/regras.js":["regras.js","text/javascript"],"/anim.js":["anim.js","text/javascript"],"/cutscene.js":["cutscene.js","text/javascript"],
+ "/cutscenes/law.mp4":["cutscenes/law.mp4","video/mp4"],"/cutscenes/saiyajin.mp4":["cutscenes/saiyajin.mp4","video/mp4"]};
 
 function embaralhar(a){for(let i=a.length-1;i>0;i--){const j=crypto.randomInt(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
 function jogador(){const deck=embaralhar([...embaralhar(CARDS.map(c=>c.id)).slice(0,26),...Object.keys(ESP).map(Number)]);return{token:crypto.randomUUID(),vida:8000,hand:deck.splice(0,5),deck,field:[],grave:[],res:null}}

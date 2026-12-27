@@ -69,6 +69,9 @@ function numero(el,texto,cor){
  document.body.append(n);setTimeout(()=>n.remove(),1100);
 }
 async function palco(e){
+ // cenas do anime: ROOM do Law e a transformação Saiyajin
+ if(e.especial==="Evolução Saiyajin")return cutscene("saiyajin",byId[e.id].nome);
+ if(e.id===23&&!e.especial){await cutscene("law","Law");room();return espera(1300)}
  const c=byId[e.id],cor=e.especial?"#ffe45c":FX[e.id]?.[1]||"#3be8ff",d=document.createElement("div");
  d.className="palco";d.style.setProperty("--c",cor);
  d.innerHTML=`<div class="palco-carta">${cardHTML(c)}</div><h2>${e.especial||c.hab}!</h2>`;
