@@ -8,6 +8,7 @@ const TIPOS = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "
 
 // nome da página na Wikipédia quando é diferente do nome na carta
 const PAGINA = {
+  Orochimaru: "Orochimaru (Naruto)",
   Vegeta: "Vegeta (Dragon Ball)", Broly: "Broly", Piccolo: "Piccolo (Dragon Ball)", Freeza: "Frieza",
   Trunks: "Trunks (Dragon Ball)", Cell: "Cell (Dragon Ball)", Kuririn: "Krillin", Naruto: "Naruto Uzumaki",
   Sasuke: "Sasuke Uchiha", Itachi: "Itachi Uchiha", Madara: "Madara Uchiha", Kakashi: "Kakashi Hatake",

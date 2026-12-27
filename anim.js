@@ -25,6 +25,7 @@ const FX={1:["aura","#ffffff","#b8d8ff",22],2:["explosao","#4d7cff","#ffe45c",26
 21:["raios","#ff1f3d","#14000a",9],22:["feixe","#39c6ff","#ff6a00",3,70],24:["cortes","#0f5c3f","#b9fff0",1,-60],25:["cortes","#c4001a","#050005",2,-45],
 26:["estilhacos","#d9b8ff","#ffffff",30],27:["petalas","#ff9fcf","#ffe3f2",70],28:["cortes","#ffd400","#7a5200",6,15],29:["feixe","#00d68f","#032b1d",2,90],
 30:["cortes","#29e0ff","#003a52",5,65],31:["olho","#3a6bff","#05051a",3],32:["estilhacos","#8fe3ff","#ffffff",48],33:["explosao","#ffd83d","#fff8c2",16],
+41:["portal","#b7ff3c","#3b0a5c",7],
 34:["disco","#ffe45c","#ffffff",1],35:["punho","#ff7ac8","#ffd1ec",22],36:["punho","#22c55e","#bbf7d0",34],37:["meteoro","#ffb000","#fff1b8",14],
 38:["raios","#4ab3ff","#e0f4ff",6],39:["escudo","#ffb52e","#fff0c2",2],40:["chicote","#e11d48","#ffd1d9",22]};
 function peca(x,y,css,quadros,opc){
@@ -74,7 +75,7 @@ async function palco(e){
  if(e.id===23&&!e.especial){await cutscene("law","Law");room();return espera(1300)}
  const c=byId[e.id],cor=e.especial?"#ffe45c":FX[e.id]?.[1]||"#3be8ff",d=document.createElement("div");
  d.className="palco";d.style.setProperty("--c",cor);
- d.innerHTML=`<div class="palco-carta">${cardHTML(c)}</div><h2>${e.especial||c.hab}!</h2>`;
+ d.innerHTML=`<div class="palco-raios"></div><div class="palco-carta">${cardHTML(c)}</div><h2>${e.especial||e.nome||c.hab}!</h2>`;
  document.body.append(d);
  const x=innerWidth/2,y=innerHeight*.45;
  if(e.id===23)room();
@@ -82,8 +83,36 @@ async function palco(e){
  if(e.especial){particulas(x,y,e.el,40,260)}
  await espera(850);efeito(e.id,x,y,1.4);await espera(1000);d.remove();
 }
+// Morte: a carta treme, é cortada e se parte em pedaços
+async function morte(el){
+ el.scrollIntoView({block:"nearest"});
+ const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+ if(calmo){numero(el,"DERROTADO","#ff4d6d");return espera(600)}
+ await el.animate([{translate:"0",filter:"none"},{translate:"-8px",filter:"brightness(2.5)"},{translate:"8px",filter:"grayscale(1)"},{translate:"-5px",filter:"brightness(2)"},{translate:"0",filter:"grayscale(1) brightness(.6)"}],{duration:450,fill:"forwards"}).finished;
+ peca(x,y,`width:${r.height*1.4}px;height:8px;background:linear-gradient(90deg,transparent,#fff,#ff2d55,transparent);box-shadow:0 0 24px #ff2d55`,[{transform:"rotate(-55deg) scaleX(0)"},{transform:"rotate(-55deg) scaleX(1.2)",offset:.5},{transform:"rotate(-55deg) scaleY(0)",opacity:0}],{duration:420});
+ await espera(220);
+ const cortes=["0 0,55% 0,40% 45%,0 35%","55% 0,100% 0,100% 40%,40% 45%","0 35%,40% 45%,30% 100%,0 100%","40% 45%,100% 40%,100% 70%,60% 65%","40% 45%,60% 65%,70% 100%,30% 100%","60% 65%,100% 70%,100% 100%,70% 100%"];
+ cortes.forEach((c,i)=>{
+  const p=el.cloneNode(true);p.removeAttribute("data-u");p.style.cssText=`position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;z-index:33;pointer-events:none;clip-path:polygon(${c});animation:none`;
+  document.body.append(p);
+  const dx=(i===1||i===3||i===5?1:-1)*(40+Math.random()*120),g=(Math.random()-.5)*120;
+  p.animate([{transform:"none",opacity:1,filter:"grayscale(1) brightness(1.6)"},{transform:`translate(${dx*.4}px,-30px) rotate(${g*.3}deg)`,opacity:1,offset:.3},{transform:`translate(${dx}px,${180+Math.random()*120}px) rotate(${g}deg)`,opacity:0,filter:"grayscale(1) brightness(.3)"}],{duration:1100,easing:"cubic-bezier(.3,.1,.7,1)",fill:"forwards"}).onfinish=()=>p.remove();
+ });
+ el.style.visibility="hidden";
+ particulas(x,y,"sombra",36,r.width);
+ numero(el,"☠ DERROTADO","#ff4d6d");
+ await espera(900);
+}
+// impacto de golpe: clarão, anel e tremor da tela quando o golpe é forte
+function impacto(x,y,n){
+ if(calmo)return;
+ peca(x,y,"width:40px;height:40px;border-radius:50%;border:6px solid #fff;box-shadow:0 0 30px #ffb52e",[{transform:"scale(.2)",opacity:1},{transform:`scale(${n>=1000?8:5})`,opacity:0}],{duration:420});
+ peca(x,y,"width:170px;height:170px;border-radius:50%;background:radial-gradient(circle,#fff,#ffd83d88 30%,transparent 65%)",[{opacity:1,transform:"scale(.4)"},{opacity:0,transform:"scale(1.4)"}],{duration:260});
+ if(n>=1000)document.getElementById("view").animate([{translate:"0 0"},{translate:"-12px 6px"},{translate:"10px -6px"},{translate:"-7px 3px"},{translate:"0 0"}],{duration:380});
+}
 async function evento(e){
  if(e.t==="habilidade")return palco(e);
+ if(e.t==="morte"){const m=e.u&&no(e.u);return m&&morte(m)}
  const el=e.u&&no(e.u);if(!el)return;
  const quem=e.t==="efeito"?e.id:e.por;
  if(quem){el.scrollIntoView({block:"nearest"});const q=el.getBoundingClientRect();efeito(quem,q.left+q.width/2,q.top+q.height/2,.8);await espera(650);if(e.t==="efeito")return}
@@ -93,6 +122,8 @@ async function evento(e){
  if(de&&!calmo){const a=de.getBoundingClientRect();await de.animate([{transform:"none"},{transform:`translate(${(x-a.left-a.width/2)*.6}px,${(y-a.top-a.height/2)*.6}px) scale(1.08)`},{transform:"none"}],{duration:420,easing:"ease-in"}).finished}
  const tipo={golpe:"energia",magia:"sombra",fogo:"fogo",gelo:"gelo",raio:"raio",sombra:"sombra",cura:"cura",bloqueio:"escudo",morte:"sombra",invocar:"energia"}[e.t];
  particulas(x,y,tipo,e.t==="fogo"?40:22,r.width);
+ if(e.t==="golpe"&&e.n)impacto(x,y,e.n);
+ if(e.t==="invocar"&&!calmo){peca(x,y,`width:${r.width}px;height:${r.height*1.8}px;background:linear-gradient(90deg,transparent,#3be8ffcc,#fff,#3be8ffcc,transparent)`,[{transform:"scaleX(0)",opacity:1},{transform:"scaleX(1)",opacity:.9,offset:.4},{transform:"scaleX(0)",opacity:0}],{duration:600});el.animate([{scale:1.25,filter:"brightness(3)"},{scale:1,filter:"none"}],{duration:450,easing:"ease-out"})}
  if(e.t==="golpe"||e.t==="magia"||e.t==="fogo"){if(e.n)numero(el,"−"+e.n,e.t==="fogo"?"#ff9a2e":"#ff4d6d");if(!calmo)el.animate([{translate:"0"},{translate:"-9px"},{translate:"9px"},{translate:"-6px"},{translate:"0"}],{duration:320})}
  if(e.t==="cura")numero(el,"+"+e.n,"#5dff9b");
  if(e.t==="bloqueio")numero(el,e.n?"BLOQUEOU "+e.n:"ANULADO","#3be8ff");

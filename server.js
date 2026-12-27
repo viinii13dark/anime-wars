@@ -2,22 +2,30 @@
 const http=require("http"),fs=require("fs"),path=require("path"),crypto=require("crypto");
 const {CARDS,byId}=require("./cartas.js");
 const {responderFoto}=require("./busca-fotos.js");
-const {jogar,ESP}=require("./regras.js");
+const {jogar,ESP,MODOS}=require("./regras.js");
 const salas=new Map();
 const FILES={"/":["index.html","text/html"],"/cartas.js":["cartas.js","text/javascript"],"/regras.js":["regras.js","text/javascript"],"/anim.js":["anim.js","text/javascript"],"/cutscene.js":["cutscene.js","text/javascript"],
  "/cutscenes/law.mp4":["cutscenes/law.mp4","video/mp4"],"/cutscenes/saiyajin.mp4":["cutscenes/saiyajin.mp4","video/mp4"]};
 
 function embaralhar(a){for(let i=a.length-1;i>0;i--){const j=crypto.randomInt(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
-function jogador(){const deck=embaralhar([...embaralhar(CARDS.map(c=>c.id)).slice(0,26),...Object.keys(ESP).map(Number)]);return{token:crypto.randomUUID(),vida:8000,hand:deck.splice(0,5),deck,field:[],grave:[],res:null}}
+function jogador(modo){const m=MODOS[modo],deck=embaralhar([...embaralhar(CARDS.map(c=>c.id)).slice(0,m.deck),...Object.keys(ESP).map(Number)]);return{token:crypto.randomUUID(),vida:m.vida,hand:deck.splice(0,m.mao),deck,field:[],grave:[],res:null}}
 function codigo(){const A="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";let c;do{c=Array.from({length:5},()=>A[crypto.randomInt(A.length)]).join("")}while(salas.has(c));return c}
 
 // Cada jogador recebe só a própria mão
-function visao(s,eu){return{code:s.code,eu,pronto:!!s.p[1],turn:s.turn,rodada:s.rodada,invocou:s.invocou,fim:s.fim,log:s.log,seq:s.seq,ev:s.ev,
+function visao(s,eu){return{code:s.code,eu,pronto:!!s.p[1],turn:s.turn,rodada:s.rodada,invocou:s.invocou,fim:s.fim,log:s.log,seq:s.seq,ev:s.ev,modo:s.modo,hist:s.hist||[],resta:s.fimEm?Math.max(0,s.fimEm-Date.now()):null,
  p:s.p.map((p,i)=>({vida:p.vida,deck:p.deck.length,mao:p.hand.length,hand:i===eu?p.hand:[],field:p.field,grave:p.grave}))}}
 function avisar(s){s.ts=Date.now();s.p.forEach((p,i)=>p.res?.write(`data: ${JSON.stringify(visao(s,i))}\n\n`))}
 
 const json=(res,obj,st=200)=>{res.writeHead(st,{"Content-Type":"application/json"});res.end(JSON.stringify(obj))};
 const achar=(code,token)=>{const s=salas.get(code);return{s,eu:s?s.p.findIndex(p=>p.token===token):-1}};
+
+// no modo rápido, ao fim do tempo vence quem tem mais vida (ou mais cartas em campo)
+function tempoEsgotado(s){
+ if(!s.fimEm||s.fim!==null||Date.now()<s.fimEm)return false;
+ const [a,b]=s.p,dif=a.vida-b.vida||a.field.length-b.field.length;
+ s.fim=dif>0?0:dif<0?1:-1;s.log="Tempo esgotado!";s.ev=[];s.seq++;avisar(s);return true;
+}
+setInterval(()=>salas.forEach(tempoEsgotado),1000);
 
 function api(req,res,url){
  let raw="";
@@ -26,19 +34,21 @@ function api(req,res,url){
   let b;try{b=JSON.parse(raw||"{}")||{}}catch{return json(res,{erro:"Pedido inválido."},400)}
   if(url==="/api/sala"){
    if(salas.size>=200)return json(res,{erro:"Servidor cheio, tente depois."});
-   const s={code:codigo(),p:[jogador()],turn:0,rodada:1,invocou:false,fim:null,log:"",uid:0,seq:0,ev:[],ts:Date.now()};
+   const modo=b.modo==="rapido"?"rapido":"normal";
+   const s={code:codigo(),modo,p:[jogador(modo)],turn:0,rodada:1,invocou:false,fim:null,log:"",uid:0,seq:0,ev:[],ts:Date.now()};
    salas.set(s.code,s);return json(res,{code:s.code,token:s.p[0].token});
   }
   if(url==="/api/entrar"){
    const s=salas.get(b.code);
    if(!s)return json(res,{erro:"Sala não encontrada."});
    if(s.p[1])return json(res,{erro:"Sala cheia."});
-   s.p.push(jogador());avisar(s);return json(res,{code:s.code,token:s.p[1].token});
+   s.p.push(jogador(s.modo));if(MODOS[s.modo].minutos)s.fimEm=Date.now()+MODOS[s.modo].minutos*60000;avisar(s);return json(res,{code:s.code,token:s.p[1].token});
   }
   if(url==="/api/existe")return json(res,{existe:achar(b.code,b.token).eu>=0});
   if(url==="/api/acao"){
    const {s,eu}=achar(b.code,b.token);
    if(eu<0)return json(res,{erro:"Sala não encontrada."});
+   if(tempoEsgotado(s))return json(res,{erro:"O tempo da partida acabou."});
    const erro=jogar(s,eu,b);if(erro)return json(res,{erro});
    avisar(s);return json(res,{ok:true});
   }

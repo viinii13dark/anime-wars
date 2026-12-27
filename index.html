@@ -42,18 +42,29 @@ dialog .art{height:320px;font-size:80px}
 .part{position:fixed;border-radius:50% 50% 50% 50%/65% 65% 35% 35%;pointer-events:none;z-index:30}
 .dano{position:fixed;z-index:31;font-size:30px;pointer-events:none;translate:-50% 0;text-shadow:0 0 8px #000,0 2px 2px #000;animation:sobe 1.1s forwards}@keyframes sobe{to{transform:translateY(-60px);opacity:0}}
 .palco{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle,color-mix(in srgb,var(--c) 45%,transparent),#000d 70%)}
+.palco-raios{position:absolute;inset:-50%;background:repeating-conic-gradient(from 0deg,color-mix(in srgb,var(--c) 30%,transparent) 0 4deg,transparent 4deg 15deg);mask:radial-gradient(circle,#000,transparent 55%);animation:gira 6s linear infinite}@keyframes gira{to{rotate:360deg}}
+.palco-carta,.palco h2{position:relative}
+.palco{overflow:hidden}
 .palco h2{font-size:26px;text-shadow:0 0 16px var(--c)}
 .palco-carta{width:min(230px,70vw);animation:entra .45s cubic-bezier(.2,1.5,.4,1)}@keyframes entra{from{transform:scale(.2) rotate(-8deg);opacity:0}}
 .palco-carta .stats,.palco-carta .dim,.palco-carta .warn{display:none}.palco-carta .art{height:260px}
+#abrirHist{position:fixed;right:12px;bottom:12px;z-index:15;border-color:var(--neon)}
+#hist{position:fixed;top:0;right:0;bottom:0;z-index:18;width:min(340px,92vw);background:#0d0f1ef7;border-left:1px solid var(--neon);overflow:auto;padding:12px}
+.hist-topo{display:flex;justify-content:space-between;align-items:center;position:sticky;top:-12px;background:#0d0f1e;padding:8px 0}
+#hist h3{margin:14px 0 4px;font-size:14px;color:var(--neon)}
+.jogada{border-left:3px solid #3b9dff;background:var(--panel);border-radius:6px;padding:6px 8px;margin:6px 0;font-size:12px}
+.jogada.inimigo{border-color:#ff4d6d}.jogada b{display:block;font-size:13px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
 <body>
 <h1>ANIME CARD WAR CLAUDE</h1>
-<div class="dim">Versão 0.5: efeitos por personagem, especiais e partidas longas</div>
+<div class="dim">Versão 0.6: modo rápido, histórico e Orochimaru</div>
 <div class="bar"><button id="tabCol">Coleção</button><button id="tabMesa">Jogar online</button></div>
 <main id="view"></main>
 <dialog id="zoom"></dialog>
+<button id="abrirHist" hidden>📜 Histórico</button>
+<aside id="hist" hidden><div class="hist-topo"><b>Histórico da batalha</b><button id="fecharHist">✕</button></div><div id="histCorpo"></div></aside>
 <script src="cartas.js"></script>
 <script src="regras.js"></script>
 <script src="anim.js"></script>
@@ -67,7 +78,7 @@ function cardHTML(c,{hp,extra=""}={}){
  <div class="art" data-zoom="${c.id}" title="Ampliar"><img src="/foto/${c.id}" alt="${c.nome}" referrerpolicy="no-referrer" onerror="this.replaceWith('${c.nome[0]}')"></div>
  <b>${c.nome}</b><span class="dim">${c.anime} · ${c.raridade} · #${c.id}</span>
  <div class="stats"><div><small>ATK</small>${fmt(c.atk)}</div><div><small>DEF</small>${fmt(c.def)}</div><div><small>HP</small>${hp===undefined?fmt(c.hp):fmt(hp)+"/"+fmt(c.hp)}</div></div>
- <div class="dim"><b>${c.hab}:</b> ${c.efeito}</div>${c.pend?`<div class="warn">${c.pend}</div>`:""}${extra}</div>`;
+ <div class="dim"><b>${c.hab}:</b> ${c.efeito}</div>${c.hab2?`<div class="dim"><b>${c.hab2}:</b> ${c.efeito2}</div>`:""}${c.pend?`<div class="warn">${c.pend}</div>`:""}${extra}</div>`;
 }
 
 let ui={tab:"col",anime:"",rar:"",q:"",game:null};
@@ -103,6 +114,7 @@ function conectar(){
  es?.close();
  es=new EventSource(`/api/eventos?code=${sess.code}&token=${sess.token}`);
  es.onmessage=e=>{const novo=JSON.parse(e.data);online=true;
+  novo.ate=novo.resta===null?null:Date.now()+novo.resta;
   // as animações entram em fila; o que morre só some depois delas
   fila=fila.then(async()=>{
    const animaveis=visto!==null&&novo.seq>visto&&ui.tab==="mesa";visto=novo.seq;sel=null;mira=null;usando=null;
@@ -126,7 +138,7 @@ function mesa(){
  const aviso=erro?`<p class="warn">${erro}</p>`:"";
  if(!sess){
   const convite=(new URLSearchParams(location.search).get("sala")||"").replace(/[^A-Za-z0-9]/g,"");
-  $("view").innerHTML=`${aviso}<div class="bar"><button data-act="criar">Criar sala</button></div>
+  $("view").innerHTML=`${aviso}<div class="bar"><button data-act="criar" data-modo="rapido">Criar sala rápida (até 20 min)</button><button data-act="criar" data-modo="normal">Criar sala normal</button></div>
   <div class="bar"><input id="cod" maxlength="5" placeholder="Código da sala" value="${convite}"><button data-act="entrar">Entrar</button></div>`;return}
  const sairBtn='<div class="bar"><button data-act="sair">Sair da sala</button></div>';
  if(!V){$("view").innerHTML="<p>Conectando...</p>"+sairBtn;return}
@@ -138,33 +150,32 @@ function mesa(){
   return `<div class="card especial"><div class="art">✦</div><b>${e.nome}</b><span class="dim">Carta especial</span><div class="dim">${e.texto}</div><button data-act="esp" data-k="${k}" class="${usando===k?"on":""}" ${pode?"":"disabled"}>${usando===k?"Cancelar":pode?"Usar":"Sem personagem compatível"}</button></div>`};
  const campo=i=>V.p[i].field.map(f=>{
   let btn="";
-  const room=mira&&mira.room;
-  if(room){const lado=mira.alvos.length?V.p.findIndex(p=>p.field.some(x=>x.u===mira.alvos[0])):i;
-   btn=(i===lado&&!mira.alvos.includes(f.u)&&V.p[i].field.length>1?`<button data-act="mirar" data-k="${f.u}">Trocar esta</button>`:"")+(f.u===mira.u?`<button data-act="hab" data-k="${f.u}" class="on">Cancelar</button>`:"");}
+  if(false){}
   else if(i===eu&&pedida){if(pedida.ids.includes(f.id)&&!f.esp.includes(me.hand[usando])&&!f.par)btn=`<button data-act="aplicar" data-k="${f.u}">Usar aqui</button>`;}
   else if(i===eu&&minha&&V.fim===null){
    const c=byId[f.id];
    btn=`<div class="bar"><button data-act="sel" data-k="${f.u}" class="${sel===f.u?"on":""}" ${f.atacou||f.par||V.rodada===1?"disabled":""}>${f.par?"Paralisado":f.atacou?"Já atacou":sel===f.u?"Escolha o alvo":"Atacar"}</button>`+
-    (f.id in REGRAS.ATIVAS?`<button data-act="hab" data-k="${f.u}" class="${mira?.u===f.u?"on":""}" ${f.usou||f.par?"disabled":""}>${f.usou?"Usada":mira?.u===f.u?"Cancelar":"Habilidade"}</button>`:`<span class="dim">${"Automática: "+REGRAS.AUTO[f.id]}</span>`)+"</div>";
-  }else if(i===ini&&mira)btn=`<button data-act="mirar" data-k="${f.u}" ${mira.alvos.includes(f.u)?"disabled":""}>Mirar habilidade</button>`;
+    (f.id in REGRAS.ATIVAS?`<button data-act="hab" data-k="${f.u}" class="${mira?.u===f.u?"on":""}" ${f.usou||f.par||f.recarga?"disabled":""}>${f.usou?"Usada":f.recarga?`Recarrega em ${f.recarga}`:mira?.u===f.u?"Cancelar":c.hab2?c.hab:"Habilidade"}</button>${c.hab2?`<button data-act="hab2" data-k="${f.u}" ${f.usou2||f.par?"disabled":""}>${f.usou2?"Kageyoshi usada":"Kageyoshi"}</button>`:""}`:`<span class="dim">${"Automática: "+REGRAS.AUTO[f.id]}</span>`)+"</div>";
+  }else if(i===ini&&mira&&!mira.edo)btn=`<button data-act="mirar" data-k="${f.u}" ${mira.alvos.includes(f.u)?"disabled":""}>Mirar habilidade</button>`;
   else if(i===ini&&atacante)btn=`<button data-act="atacar" data-k="${f.u}">Atacar esta (−${fmt(REGRAS.danoDe(atacante,f))} HP)</button>`;
-  const st=[`ATK atual ${fmt(REGRAS.atkDe(f))}`,f.fogo&&"🔥 queimando",f.par&&"❄️ paralisado",f.fraco&&"🌀 enfraquecido",f.escudo&&"🛡️ anula o próximo",f.barreira&&"🛡️ Susanoo 800",f.kamui!==null&&"🌀 Kamui pronto",f.prox&&"⚡ ataque reforçado",...f.esp.map(x=>"✦ "+REGRAS.ESP[x].selo),f.desvio&&"💨 desviando"].filter(Boolean);
+  const st=[`ATK atual ${fmt(REGRAS.atkDe(f))}`,f.fogo&&"🔥 queimando",f.sangra&&"🌸 pétalas",f.evo&&`📈 evolução +${f.evo}`,f.par&&"❄️ paralisado",f.fraco&&"🌀 enfraquecido",f.escudo&&"🛡️ anula o próximo",f.barreira&&"🛡️ Susanoo 800",f.kamui!==null&&"🌀 Kamui pronto",f.prox&&"⚡ ataque reforçado",...f.esp.map(x=>"✦ "+REGRAS.ESP[x].selo),f.desvio&&"💨 desviando"].filter(Boolean);
   return cardHTML({...byId[f.id],hp:REGRAS.hpMax(f)},{hp:f.hp,extra:`<div class="status">${st.map(x=>`<span>${x}</span>`).join("")}</div>`+btn})
    .replace('<div class="card ',`<div data-u="${f.u}" class="card ${f.fogo?"queimando ":""}${f.par?"parada ":""}${f.esp.length?"evoluida e"+f.esp.join(" e")+" ":""}`)}).join("")||'<span class="dim">Vazio</span>';
  const cab=(i,n)=>`<b>${n}</b> · Vida ${fmt(V.p[i].vida)} HP · Deck ${V.p[i].deck} · Mão ${V.p[i].mao}`;
  const cem=i=>`<div class="dim">Cemitério (${V.p[i].grave.length}): ${V.p[i].grave.map(id=>byId[id].nome).join(", ")||"vazio"}</div>`;
- $("view").innerHTML=`${aviso}${online?"":'<p class="warn">Reconectando...</p>'}
- <h2>${V.fim!==null?(V.fim===eu?"Você venceu!":"Você perdeu."):minha?"Sua vez":"Vez do adversário"}</h2><p class="dim">Sala ${V.code}. ${V.log}</p>
+ const cemiterio=mira?.edo?`<div class="bar"><b>Edo Tensei: quem volta?</b>${[...new Set(o.grave)].map(id=>`<button data-act="mirar" data-k="${id}">${byId[id].nome}</button>`).join("")}<button data-act="hab" data-k="${mira.u}" class="on">Cancelar</button></div>`:"";
+ $("view").innerHTML=`${aviso}${online?"":'<p class="warn">Reconectando...</p>'}${cemiterio}
+ <h2>${V.fim!==null?(V.fim===-1?"Empate!":V.fim===eu?"Você venceu!":"Você perdeu."):minha?"Sua vez":"Vez do adversário"}</h2><p class="dim">Sala ${V.code}${V.modo==="rapido"?' · modo rápido · <b id="relogio"></b>':""}. ${V.log}</p>
  <section class="player ${minha?"":"turn"}">${cab(ini,"Adversário")}<div class="field grid">${campo(ini)}</div>
  ${atacante&&!o.field.length?'<div class="bar"><button data-act="direto">Atacar a vida do adversário</button></div>':""}${cem(ini)}</section>
  <section class="player ${minha?"turn":""}">${cab(eu,"Você")}<div class="field grid">${campo(eu)}</div>
  ${minha&&V.fim===null?'<div class="bar"><button data-act="passar">Passar a vez</button></div>':""}
  <h2>Sua mão</h2><div class="grid">${me.hand.map((id,k)=>id>100?especial(id,k):cardHTML(byId[id],{extra:`<button data-act="invocar" data-k="${k}" ${!minha||V.fim!==null||V.invocou||me.field.length>=5?"disabled":""}>Invocar</button>`})).join("")}</div>${cem(eu)}</section>
- <p class="dim">Dano = ATK − 90% da DEF (mínimo 200). Carta derrotada tira 300 de vida do dono. Ataque direto causa metade do ATK. Cada habilidade funciona uma vez por carta. Cada baralho tem 26 personagens e as 4 especiais. 1 compra por turno, até 5 em campo, sem ataque no primeiro turno.</p>`+sairBtn;
+ <p class="dim">Dano = 60% do ATK − 25% da DEF (mínimo 350); aumentos de ataque contam inteiros. Ataque direto causa metade do ATK. Até 5 em campo, sem ataque no primeiro turno. Normal: 6.000 de vida. Rápido: 4.000 de vida, invocação um turno sim e outro não (livre com o campo vazio) e 20 minutos.</p>`+sairBtn;
 }
 async function act(d){
  erro="";
- if(d.act==="criar")return entrar("/api/sala",{});
+ if(d.act==="criar")return entrar("/api/sala",{modo:d.modo});
  if(d.act==="entrar")return entrar("/api/entrar",{code:$("cod").value.trim().toUpperCase()});
  if(d.act==="sair")return sair();
  const enviar=async extra=>{await api("/api/acao",{...sess,...extra});if(erro)mesa()};
@@ -172,13 +183,16 @@ async function act(d){
  if(d.act==="aplicar"){const k=usando;usando=null;return enviar({act:"especial",k,a:+d.k})}
  usando=null;
  if(d.act==="sel"){sel=sel===+d.k?null:+d.k;mira=null;return mesa()}
+ if(d.act==="hab2"){sel=mira=null;return enviar({act:"habilidade2",a:+d.k})}
  if(d.act==="hab"||d.act==="mirar"){
   const inimigos=V.p[1-V.eu].field.length;
   if(d.act==="hab"){
    if(mira?.u===+d.k){mira=null;return mesa()}
    const id=V.p[V.eu].field.find(f=>f.u===+d.k).id;
-   if(id===23&&V.p.every(p=>p.field.length<2)){erro="O ROOM precisa de duas cartas no mesmo lado do campo.";return mesa()}
-   mira={u:+d.k,alvos:[],room:id===23,n:id===23?2:Math.min(REGRAS.ATIVAS[id],inimigos)};sel=null;
+   const edo=id===41,law=id===23,grave=V.p[1-V.eu].grave;
+   if(edo&&!grave.length){erro="O cemitério inimigo está vazio.";return mesa()}
+   if(law&&!inimigos){erro="Não há inimigo em campo.";return mesa()}
+   mira={u:+d.k,alvos:[],edo,n:edo||law?1:Math.min(REGRAS.ATIVAS[id],inimigos)};sel=null;
   }else mira.alvos.push(+d.k);
   if(mira.alvos.length<mira.n)return mesa();
   const m=mira;mira=null;return enviar({act:"habilidade",a:m.u,alvos:m.alvos});
@@ -187,6 +201,23 @@ async function act(d){
  if(d.act==="direto")return enviar({act:"direto",a:sel});
  return enviar({act:d.act,k:+d.k});
 }
+// histórico separado por rodada: suas jogadas e as do inimigo
+function historico(){
+ const tem=ui.tab==="mesa"&&V&&V.pronto;$("abrirHist").hidden=!tem;if(!tem)$("hist").hidden=true;
+ if(!tem||$("hist").hidden)return;
+ let h="",r=0;
+ for(const j of V.hist){
+  if(j.r!==r){r=j.r;h+=`<h3>Rodada ${r}</h3>`}
+  const meu=j.j===V.eu;
+  h+=`<div class="jogada ${meu?"":"inimigo"}"><b>${meu?"Você":"Inimigo"}</b>${j.linhas.map(l=>typeof l==="string"?l:`${l.p===V.eu?"Você":"O inimigo"} perdeu ${l.n} de vida`).join("<br>")}</div>`;
+ }
+ $("histCorpo").innerHTML=h||'<p class="dim">Nada aconteceu ainda.</p>';
+ $("hist").scrollTop=$("hist").scrollHeight;
+}
+$("abrirHist").onclick=()=>{$("hist").hidden=!$("hist").hidden;historico()};
+$("fecharHist").onclick=()=>$("hist").hidden=true;
+setInterval(()=>{historico.visto!==`${ui.tab}${V?.seq}${!!V}`&&(historico.visto=`${ui.tab}${V?.seq}${!!V}`,historico());
+ const el=$("relogio");if(el&&V?.ate){const t=Math.max(0,Math.ceil((V.ate-Date.now())/1000));el.textContent=`${Math.floor(t/60)}:${String(t%60).padStart(2,"0")}`}},300);
 function render(){
  $("tabCol").classList.toggle("on",ui.tab==="col");$("tabMesa").classList.toggle("on",ui.tab==="mesa");
  ui.tab==="col"?colecao():mesa();
