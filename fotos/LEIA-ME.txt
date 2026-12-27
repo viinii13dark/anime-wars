@@ -1,0 +1,3 @@
+Você também pode enviar imagens para esta pasta.
+Nome do arquivo = nome do personagem em minúsculas, sem acento, com - no lugar dos espaços.
+Exemplos: goku.jpg   rock-lee.png   itachi.webp

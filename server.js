@@ -1,6 +1,7 @@
 "use strict";
 const http=require("http"),fs=require("fs"),path=require("path"),crypto=require("crypto");
 const {CARDS,byId}=require("./cartas.js");
+const {responderFoto}=require("./busca-fotos.js");
 const salas=new Map();
 const FILES={"/":["index.html","text/html"],"/cartas.js":["cartas.js","text/javascript"]};
 
@@ -89,6 +90,7 @@ http.createServer((req,res)=>{
   res.on("close",()=>{if(s.p[eu].res===res)s.p[eu].res=null});
   res.write(`data: ${JSON.stringify(visao(s,eu))}\n\n`);return;
  }
+ if(u.pathname.startsWith("/foto/"))return void responderFoto(res,byId[u.pathname.slice(6)]);
  const f=Object.hasOwn(FILES,u.pathname)&&FILES[u.pathname];
  if(!f){res.writeHead(404);return res.end("Não encontrado")}
  res.writeHead(200,{"Content-Type":f[1]+"; charset=utf-8"});

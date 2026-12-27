@@ -16,7 +16,7 @@ button:disabled{opacity:.4;cursor:default}
 .bar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:12px}
 .card{background:var(--panel);border:2px solid var(--r,var(--line));border-radius:12px;padding:9px;box-shadow:0 0 10px -3px var(--r,transparent);display:flex;flex-direction:column;gap:5px}
-.art{height:84px;border-radius:8px;display:grid;place-items:center;font-size:34px;font-weight:800;color:var(--r);background:repeating-linear-gradient(135deg,#ffffff08 0 8px,transparent 8px 16px),#0d0f1e;cursor:pointer}
+.art{height:150px;overflow:hidden;border-radius:8px;display:grid;place-items:center;font-size:34px;font-weight:800;color:var(--r);background:repeating-linear-gradient(135deg,#ffffff08 0 8px,transparent 8px 16px),#0d0f1e;cursor:pointer}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;gap:3px}
 .stats div{background:#0d0f1e;border-radius:6px;padding:3px 0;font-weight:700;font-size:13px}
 .stats small{display:block;color:var(--dim);font-size:10px}
@@ -29,7 +29,9 @@ button:disabled{opacity:.4;cursor:default}
 .player.turn{border-color:var(--neon)}
 dialog{background:var(--bg);color:var(--text);border:1px solid var(--neon);border-radius:16px;width:min(360px,92vw)}
 dialog::backdrop{background:#000b}
-dialog .art{height:220px;font-size:80px}
+dialog .art{height:320px;font-size:80px}
+.art img{width:100%;height:100%;min-height:0;object-fit:contain}
+.art{grid-template:100%/100%;justify-items:center;align-items:center}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
@@ -46,7 +48,7 @@ const $=id=>document.getElementById(id);
 const fmt=n=>n.toLocaleString("pt-BR");
 function cardHTML(c,{hp,extra=""}={}){
  return `<div class="card ${c.raridade}">
- <div class="art" data-zoom="${c.id}" title="Ampliar">${c.nome[0]}</div>
+ <div class="art" data-zoom="${c.id}" title="Ampliar"><img src="/foto/${c.id}" alt="${c.nome}" referrerpolicy="no-referrer" onerror="this.replaceWith('${c.nome[0]}')"></div>
  <b>${c.nome}</b><span class="dim">${c.anime} · ${c.raridade} · #${c.id}</span>
  <div class="stats"><div><small>ATK</small>${fmt(c.atk)}</div><div><small>DEF</small>${fmt(c.def)}</div><div><small>HP</small>${hp===undefined?fmt(c.hp):fmt(hp)+"/"+fmt(c.hp)}</div></div>
  <div class="dim"><b>${c.hab}:</b> ${c.efeito}</div>${c.pend?`<div class="warn">${c.pend}</div>`:""}${extra}</div>`;
