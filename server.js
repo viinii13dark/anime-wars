@@ -2,12 +2,12 @@
 const http=require("http"),fs=require("fs"),path=require("path"),crypto=require("crypto");
 const {CARDS,byId}=require("./cartas.js");
 const {responderFoto}=require("./busca-fotos.js");
-const {jogar}=require("./regras.js");
+const {jogar,ESP}=require("./regras.js");
 const salas=new Map();
 const FILES={"/":["index.html","text/html"],"/cartas.js":["cartas.js","text/javascript"],"/regras.js":["regras.js","text/javascript"],"/anim.js":["anim.js","text/javascript"]};
 
 function embaralhar(a){for(let i=a.length-1;i>0;i--){const j=crypto.randomInt(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
-function jogador(){const deck=embaralhar(CARDS.map(c=>c.id)).slice(0,30);return{token:crypto.randomUUID(),vida:8000,hand:deck.splice(0,5),deck,field:[],grave:[],res:null}}
+function jogador(){const deck=embaralhar([...embaralhar(CARDS.map(c=>c.id)).slice(0,26),...Object.keys(ESP).map(Number)]);return{token:crypto.randomUUID(),vida:8000,hand:deck.splice(0,5),deck,field:[],grave:[],res:null}}
 function codigo(){const A="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";let c;do{c=Array.from({length:5},()=>A[crypto.randomInt(A.length)]).join("")}while(salas.has(c));return c}
 
 // Cada jogador recebe só a própria mão

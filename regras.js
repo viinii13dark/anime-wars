@@ -3,31 +3,38 @@
 (function(G){
 const CARDS_=typeof require==="function"?require("./cartas.js").byId:null;
 const carta=id=>CARDS_?CARDS_[id]:byId[id];
-const CFG={vida:8000,campo:5,minimo:500,porMorte:1000,bonusMax:1000};
+const CFG={vida:8000,campo:5,minimo:200,porMorte:300,bonusMax:1000};
 
 // Habilidades usadas pelo botão. alvo = quantos inimigos escolher
 const ATIVAS={1:0,2:0,4:0,5:0,6:1,7:0,9:0,10:1,11:0,12:0,13:1,15:0,16:0,18:0,19:0,20:0,22:0,24:0,
  25:0,27:2,29:0,30:0,31:1,32:1,33:0,34:0,35:0,36:0,37:0,38:1,39:0,40:0};
 // Habilidades que funcionam sozinhas
 const AUTO={3:"abaixo de 50% de HP",8:"ao derrotar",14:"ao ser atacado",17:"ao ser atacado",21:"ao ser atacado",26:"ao ser atacado",28:"abaixo de 50% de HP"};
+// Cartas especiais: ids = em quem podem ser usadas
+const ESP={
+101:{nome:"Evolução Saiyajin",ids:[1,2],selo:"Super Saiyajin 2",texto:"Goku ou Vegeta: +400 ATK e +200 DEF.",el:"raio"},
+102:{nome:"Relâmpago Amarelo",ids:[9,14],selo:"Desvio",texto:"Minato ou Naruto: recebe metade do dano até o fim do próximo turno inimigo.",el:"raio"},
+103:{nome:"Bankai",ids:[25,26,27,28,29,30,31,32,39,40],selo:"Bankai",texto:"Personagem de Bleach: +300 HP e +200 ATK.",el:"sombra"},
+104:{nome:"Haki do Armamento",ids:[17,18,19,20,21,22,23,24,37,38],selo:"Haki",texto:"Personagem de One Piece: +300 DEF e +300 de dano no próximo ataque.",el:"sombra"}};
+const hpMax=f=>carta(f.id).hp+(f.esp.includes(103)?300:0);
 // Visual da animação
 const ELEMENTO={6:"raio",10:"fogo",19:"fogo",20:"fogo",32:"gelo",38:"raio",14:"raio",25:"sombra",11:"sombra",26:"sombra",31:"sombra",5:"cura",29:"cura",35:"cura",39:"cura",12:"escudo",1:"escudo",15:"escudo"};
 
 const metade=f=>f.fraco>0?0.5:1;
 function atkDe(f){
- let a=carta(f.id).atk+f.buffs.reduce((s,b)=>s+b.atk,0);
+ let a=carta(f.id).atk+f.buffs.reduce((s,b)=>s+b.atk,0)+(f.esp.includes(101)?400:0)+(f.esp.includes(103)?200:0);
  if(f.id===28&&f.hp<carta(f.id).hp/2)a+=500;
  return Math.floor(a*metade(f));
 }
-const defDe=f=>Math.floor((carta(f.id).def+f.buffs.reduce((s,b)=>s+(b.def||0),0))*metade(f));
+const defDe=f=>Math.floor((carta(f.id).def+f.buffs.reduce((s,b)=>s+(b.def||0),0)+(f.esp.includes(101)?200:0)+(f.esp.includes(104)?300:0))*metade(f));
 function danoDe(a,d){
  let bonus=a.prox?a.prox.bonus||0:0;
  if(a.id===3&&a.hp<carta(3).hp/2)bonus+=300;
  const def=Math.max(0,defDe(d)-(a.prox?.ignora||0));
- return Math.max(CFG.minimo,atkDe(a)-Math.floor(def/2))+Math.min(CFG.bonusMax,bonus);
+ return Math.max(CFG.minimo,atkDe(a)-Math.floor(def*0.9))+Math.min(CFG.bonusMax,bonus);
 }
 
-function novaCarta(s,id){return{u:++s.uid,id,hp:carta(id).hp,atacou:false,usou:false,buffs:[],fraco:0,par:false,fogo:null,escudo:false,barreira:0,prox:null,kamui:null}}
+function novaCarta(s,id){return{u:++s.uid,id,hp:carta(id).hp,atacou:false,usou:false,buffs:[],fraco:0,par:false,fogo:null,escudo:false,barreira:0,prox:null,kamui:null,esp:[],desvio:0}}
 const ev=(s,t,o)=>s.ev.push({t,...o});
 
 function perderVida(s,i,n){const p=s.p[i];p.vida=Math.max(0,p.vida-n);ev(s,"vida",{p:i,n});if(!p.vida&&s.fim===null)s.fim=1-i}
@@ -36,15 +43,15 @@ function morrer(s,i,f,{sobra=0,semDano=false}={}){
  p.field.splice(k,1);p.grave.push(f.id);ev(s,"morte",{u:f.u,id:f.id});s.log+=` ${carta(f.id).nome} foi para o cemitério.`;
  if(!semDano)perderVida(s,i,CFG.porMorte+sobra);
 }
-function ferir(s,i,f,n,{tipo="golpe",atacante=null}={}){
+function ferir(s,i,f,n,{tipo="golpe",atacante=null,por=null}={}){
  if(!s.p[i].field.includes(f))return false;
  if(f.barreira){const b=Math.min(f.barreira,n);n-=b;f.barreira=0;ev(s,"bloqueio",{u:f.u,n:b});s.log+=` Susanoo bloqueou ${b}.`}
  const sobra=Math.max(0,n-f.hp);
- f.hp=Math.max(0,f.hp-n);ev(s,tipo,{u:f.u,n,de:atacante});
- if(!f.hp){morrer(s,i,f,{sobra:tipo==="golpe"?sobra:0});return true}
+ f.hp=Math.max(0,f.hp-n);ev(s,tipo,{u:f.u,n,de:atacante,por});
+ if(!f.hp){morrer(s,i,f,{sobra:0});return true}
  return false;
 }
-function curar(s,f,n){f.hp=Math.min(carta(f.id).hp,f.hp+n);ev(s,"cura",{u:f.u,n})}
+function curar(s,f,n){f.hp=Math.min(hpMax(f),f.hp+n);ev(s,"cura",{u:f.u,n})}
 function curarJogador(s,i,n){s.p[i].vida=Math.min(CFG.vida,s.p[i].vida+n);s.log+=` +${n} de vida.`}
 const reagiu=(s,f,i)=>{ev(s,"habilidade",{id:f.id,u:f.u,el:ELEMENTO[f.id]||"energia"});s.log+=` ${carta(f.id).nome} ativou ${carta(f.id).hab}!`};
 
@@ -63,7 +70,9 @@ function atacar(s,eu,a,d){
  if(d.kamui!==null){const alvo=s.p[eu].field.find(f=>f.u===d.kamui)||s.p[eu].field[0];const n=danoDe(a,d);d.kamui=null;a.prox=null;
   reagiu(s,d);if(alvo)ferir(s,eu,alvo,n);else perderVida(s,eu,n);return}
  if(d.escudo){d.escudo=false;a.prox=null;ev(s,"bloqueio",{u:d.u,n:0});s.log+=` ${carta(d.id).nome} anulou o ataque.`;return}
+ if(a.prox)ev(s,"efeito",{u:d.u,id:a.id});
  let n=danoDe(a,d);const fogo=a.prox?.fogo;a.prox=null;
+ if(d.desvio){n=Math.floor(n/2);s.log+=` ${carta(d.id).nome} desviou parte do golpe.`}
  if(d.id===17&&livre){d.usou=true;reagiu(s,d);n=Math.floor(n/2);d.buffs.push({atk:300,turnos:1})}
  s.log+=` Dano: ${n}.`;
  const morreu=ferir(s,ini,d,n,{atacante:a.u});
@@ -84,22 +93,22 @@ function usar(s,eu,f,alvos){
  f.usou=true;s.log=`${c.nome} usou ${c.hab}!`;
  ev(s,"habilidade",{id:f.id,u:f.u,el:ELEMENTO[f.id]||"energia"});
  const buff=(atk,turnos,def=0)=>f.buffs.push({atk,def,turnos});
- const prox=o2=>f.prox=o2;
+ const prox=o2=>f.prox={...o2,bonus:(o2.bonus||0)+(f.prox?.bonus||0)};
  switch(f.id){
   case 1:f.escudo=true;curar(s,f,300);break;
   case 15:f.escudo=true;break;
   case 2:buff(500,2);break;
   case 4:f.buffs.push({atk:600,turnos:2,custo:200});break;
   case 5:curar(s,f,500);break;
-  case 6:if(t[0])ferir(s,ini,t[0],400,{tipo:"magia"});else perderVida(s,ini,400);break;
+  case 6:if(t[0])ferir(s,ini,t[0],400,{tipo:"magia",por:6});else perderVida(s,ini,400);break;
   case 7:prox({ignora:400});break;
   case 34:prox({ignora:200});break;
   case 9:buff(400,1);f.hp-=200;if(f.hp<=0)morrer(s,eu,f);break;
-  case 10:if(!ferir(s,ini,t[0],300,{tipo:"fogo"}))t[0].fogo={dano:200,turnos:1};break;
+  case 10:if(!ferir(s,ini,t[0],300,{tipo:"fogo",por:10}))t[0].fogo={dano:200,turnos:1};break;
   case 11:o.field.forEach(x=>{x.fraco=1;ev(s,"sombra",{u:x.u})});break;
   case 12:f.barreira=800;break;
   case 13:f.kamui=t[0]?t[0].u:0;break;
-  case 16:[...o.field].forEach(x=>ferir(s,ini,x,400,{tipo:"magia"}));break;
+  case 16:[...o.field].forEach(x=>ferir(s,ini,x,400,{tipo:"magia",por:16}));break;
   case 18:prox({bonus:350});break;
   case 19:prox({bonus:200,fogo:{dano:200,turnos:3}});break;
   case 20:prox({bonus:200,fogo:{dano:300,turnos:2}});break;
@@ -108,7 +117,7 @@ function usar(s,eu,f,alvos){
   case 25:case 40:prox({bonus:300});break;
   case 30:prox({bonus:400});break;
   case 33:case 37:prox({bonus:200});break;
-  case 27:t.forEach(x=>ferir(s,ini,x,250,{tipo:"magia"}));break;
+  case 27:t.forEach(x=>ferir(s,ini,x,250,{tipo:"magia",por:27}));break;
   case 29:curar(s,f,400);buff(300,99);break;
   case 31:morrer(s,ini,t[0],{semDano:true});break;
   case 32:case 38:t[0].par=true;ev(s,f.id===32?"gelo":"raio",{u:t[0].u});break;
@@ -126,6 +135,7 @@ function passar(s,eu){
   f.buffs.forEach(b=>b.turnos--);f.buffs=f.buffs.filter(b=>b.turnos>0);f.par=false;
   if(custo)ferir(s,eu,f,custo,{tipo:"magia"});
  }
+ s.p[1-eu].field.forEach(f=>f.desvio=0);
  // o enfraquecimento do Itachi dura até o fim do turno de quem o sofreu
  s.p[eu].field.forEach(f=>f.fraco=0);
  s.turn=ini;s.rodada++;s.invocou=false;
@@ -152,6 +162,18 @@ function jogar(s,eu,{act,k,a,d,alvos}){
   const [id]=me.hand.splice(k,1),f=novaCarta(s,id);me.field.push(f);s.invocou=true;
   s.log=`${carta(id).nome} entrou em campo.`;ev(s,"invocar",{u:f.u});return ok();
  }
+ if(act==="especial"){
+  const id=Number.isInteger(k)?me.hand[k]:undefined,e=ESP[id],f=me.field.find(f=>f.u===a);
+  if(!e||!f)return "Carta inválida.";
+  if(!e.ids.includes(f.id))return "Essa especial não combina com esse personagem.";
+  if(f.esp.includes(id))return "Essa carta já tem essa especial.";
+  if(f.par)return "Carta paralisada.";
+  me.hand.splice(k,1);f.esp.push(id);
+  if(id===102)f.desvio=1;
+  if(id===103)f.hp+=300;
+  if(id===104)f.prox={...f.prox,bonus:(f.prox?.bonus||0)+300};
+  s.log=`${carta(f.id).nome} recebeu ${e.nome}!`;ev(s,"habilidade",{id:f.id,u:f.u,el:e.el,especial:e.nome});return ok();
+ }
  const at=me.field.find(f=>f.u===a);
  if(!at)return "Carta inválida.";
  if(act==="habilidade"){const e=usar(s,eu,at,alvos);if(e)return e;return ok()}
@@ -161,13 +183,13 @@ function jogar(s,eu,{act,k,a,d,alvos}){
  if(at.par)return "Carta paralisada.";
  if(act==="direto"){
   if(o.field.length)return "O campo inimigo não está vazio.";
-  const n=atkDe(at)+Math.min(CFG.bonusMax,at.prox?.bonus||0);at.prox=null;at.atacou=true;
+  const n=Math.floor(atkDe(at)/2)+Math.min(CFG.bonusMax,at.prox?.bonus||0);at.prox=null;at.atacou=true;
   s.log=`${carta(at.id).nome} atacou direto: ${n} de dano.`;perderVida(s,1-eu,n);return ok();
  }
  const alvo=o.field.find(f=>f.u===d);
  if(!alvo)return "Alvo inválido.";
  atacar(s,eu,at,alvo);ok();
 }
-const API={CFG,ATIVAS,AUTO,jogar,atkDe,defDe,danoDe};
+const API={CFG,ESP,hpMax,ATIVAS,AUTO,jogar,atkDe,defDe,danoDe};
 if(typeof module!=="undefined")module.exports=API;else G.REGRAS=API;
 })(this);
