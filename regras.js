@@ -6,7 +6,7 @@ const carta=id=>CARDS_?CARDS_[id]:byId[id];
 const CFG={vida:8000,campo:5,minimo:200,porMorte:300,bonusMax:1000};
 
 // Habilidades usadas pelo botão. alvo = quantos inimigos escolher
-const ATIVAS={1:0,2:0,4:0,5:0,6:1,7:0,9:0,10:1,11:0,12:0,13:1,15:0,16:0,18:0,19:0,20:0,22:0,24:0,
+const ATIVAS={1:0,2:0,4:0,5:0,6:1,7:0,9:0,10:1,11:0,12:0,13:1,15:0,16:0,18:0,19:0,20:0,22:0,23:2,24:0,
  25:0,27:2,29:0,30:0,31:1,32:1,33:0,34:0,35:0,36:0,37:0,38:1,39:0,40:0};
 // Habilidades que funcionam sozinhas
 const AUTO={3:"abaixo de 50% de HP",8:"ao derrotar",14:"ao ser atacado",17:"ao ser atacado",21:"ao ser atacado",26:"ao ser atacado",28:"abaixo de 50% de HP"};
@@ -86,6 +86,16 @@ function usar(s,eu,f,alvos){
  if(f.usou)return "Habilidade já usada.";
  if(f.par)return "Carta paralisada.";
  if(f.id===34&&f.hp>=c.hp*0.6)return "Só abaixo de 60% de HP.";
+ // ROOM troca de lugar duas cartas do mesmo lado
+ if(f.id===23){
+  const ids=Array.isArray(alvos)?alvos:[];
+  const lado=[me,o].find(p=>ids.length===2&&ids[0]!==ids[1]&&ids.every(u=>p.field.some(x=>x.u===u)));
+  if(!lado)return "Escolha duas cartas do mesmo lado.";
+  const [i,j]=ids.map(u=>lado.field.findIndex(x=>x.u===u));
+  [lado.field[i],lado.field[j]]=[lado.field[j],lado.field[i]];
+  f.usou=true;s.log=`${c.nome} usou ${c.hab} e trocou duas cartas de lugar!`;
+  ev(s,"habilidade",{id:23,u:f.u,el:"gelo"});return;
+ }
  const precisa=Math.min(ATIVAS[f.id],o.field.length);
  const t=[...new Set(Array.isArray(alvos)?alvos:[])].map(u=>o.field.find(x=>x.u===u)).filter(Boolean);
  if(ATIVAS[f.id]&&f.id!==6&&f.id!==13&&!o.field.length)return "Não há inimigo em campo.";

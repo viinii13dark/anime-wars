@@ -137,11 +137,14 @@ function mesa(){
   return `<div class="card especial"><div class="art">✦</div><b>${e.nome}</b><span class="dim">Carta especial</span><div class="dim">${e.texto}</div><button data-act="esp" data-k="${k}" class="${usando===k?"on":""}" ${pode?"":"disabled"}>${usando===k?"Cancelar":pode?"Usar":"Sem personagem compatível"}</button></div>`};
  const campo=i=>V.p[i].field.map(f=>{
   let btn="";
-  if(i===eu&&pedida){if(pedida.ids.includes(f.id)&&!f.esp.includes(me.hand[usando])&&!f.par)btn=`<button data-act="aplicar" data-k="${f.u}">Usar aqui</button>`;}
+  const room=mira&&mira.room;
+  if(room){const lado=mira.alvos.length?V.p.findIndex(p=>p.field.some(x=>x.u===mira.alvos[0])):i;
+   btn=(i===lado&&!mira.alvos.includes(f.u)&&V.p[i].field.length>1?`<button data-act="mirar" data-k="${f.u}">Trocar esta</button>`:"")+(f.u===mira.u?`<button data-act="hab" data-k="${f.u}" class="on">Cancelar</button>`:"");}
+  else if(i===eu&&pedida){if(pedida.ids.includes(f.id)&&!f.esp.includes(me.hand[usando])&&!f.par)btn=`<button data-act="aplicar" data-k="${f.u}">Usar aqui</button>`;}
   else if(i===eu&&minha&&V.fim===null){
    const c=byId[f.id];
    btn=`<div class="bar"><button data-act="sel" data-k="${f.u}" class="${sel===f.u?"on":""}" ${f.atacou||f.par||V.rodada===1?"disabled":""}>${f.par?"Paralisado":f.atacou?"Já atacou":sel===f.u?"Escolha o alvo":"Atacar"}</button>`+
-    (f.id in REGRAS.ATIVAS?`<button data-act="hab" data-k="${f.u}" class="${mira?.u===f.u?"on":""}" ${f.usou||f.par?"disabled":""}>${f.usou?"Usada":mira?.u===f.u?"Cancelar":"Habilidade"}</button>`:`<span class="dim">${f.id===23?"ROOM: regra a definir":"Automática: "+REGRAS.AUTO[f.id]}</span>`)+"</div>";
+    (f.id in REGRAS.ATIVAS?`<button data-act="hab" data-k="${f.u}" class="${mira?.u===f.u?"on":""}" ${f.usou||f.par?"disabled":""}>${f.usou?"Usada":mira?.u===f.u?"Cancelar":"Habilidade"}</button>`:`<span class="dim">${"Automática: "+REGRAS.AUTO[f.id]}</span>`)+"</div>";
   }else if(i===ini&&mira)btn=`<button data-act="mirar" data-k="${f.u}" ${mira.alvos.includes(f.u)?"disabled":""}>Mirar habilidade</button>`;
   else if(i===ini&&atacante)btn=`<button data-act="atacar" data-k="${f.u}">Atacar esta (−${fmt(REGRAS.danoDe(atacante,f))} HP)</button>`;
   const st=[`ATK atual ${fmt(REGRAS.atkDe(f))}`,f.fogo&&"🔥 queimando",f.par&&"❄️ paralisado",f.fraco&&"🌀 enfraquecido",f.escudo&&"🛡️ anula o próximo",f.barreira&&"🛡️ Susanoo 800",f.kamui!==null&&"🌀 Kamui pronto",f.prox&&"⚡ ataque reforçado",...f.esp.map(x=>"✦ "+REGRAS.ESP[x].selo),f.desvio&&"💨 desviando"].filter(Boolean);
@@ -173,7 +176,8 @@ async function act(d){
   if(d.act==="hab"){
    if(mira?.u===+d.k){mira=null;return mesa()}
    const id=V.p[V.eu].field.find(f=>f.u===+d.k).id;
-   mira={u:+d.k,alvos:[],n:Math.min(REGRAS.ATIVAS[id],inimigos)};sel=null;
+   if(id===23&&V.p.every(p=>p.field.length<2)){erro="O ROOM precisa de duas cartas no mesmo lado do campo.";return mesa()}
+   mira={u:+d.k,alvos:[],room:id===23,n:id===23?2:Math.min(REGRAS.ATIVAS[id],inimigos)};sel=null;
   }else mira.alvos.push(+d.k);
   if(mira.alvos.length<mira.n)return mesa();
   const m=mira;mira=null;return enviar({act:"habilidade",a:m.u,alvos:m.alvos});

@@ -31,6 +31,12 @@ function peca(x,y,css,quadros,opc){
  const p=document.createElement("i");p.className="fx";p.style.cssText=`left:${x}px;top:${y}px;${css}`;document.body.append(p);
  p.animate(quadros,{fill:"both",easing:"ease-out",...opc}).onfinish=()=>p.remove();
 }
+// ROOM: círculo azul que se abre até cobrir a tela
+function room(){
+ if(calmo)return;
+ const d=Math.hypot(innerWidth,innerHeight)*1.15;
+ peca(innerWidth/2,innerHeight/2,`width:${d}px;height:${d}px;border-radius:50%;background:radial-gradient(circle,#3aa7ff33 0,#1e7bff88 65%,#8fe3ff 70%,#1e7bff66 71%);border:3px solid #dff6ff;box-shadow:0 0 60px #3aa7ff;mix-blend-mode:screen`,[{transform:"scale(0)",opacity:1},{transform:"scale(1)",opacity:1,offset:.55},{transform:"scale(1)",opacity:1,offset:.82},{transform:"scale(1.05)",opacity:0}],{duration:1900});
+}
 const rnd=n=>(Math.random()-.5)*n;
 function efeito(id,x,y,escala=1){
  if(calmo||!FX[id])return;
@@ -68,6 +74,7 @@ async function palco(e){
  d.innerHTML=`<div class="palco-carta">${cardHTML(c)}</div><h2>${e.especial||c.hab}!</h2>`;
  document.body.append(d);
  const x=innerWidth/2,y=innerHeight*.45;
+ if(e.id===23)room();
  efeito(e.id,x,y,1.2);
  if(e.especial){particulas(x,y,e.el,40,260)}
  await espera(850);efeito(e.id,x,y,1.4);await espera(1000);d.remove();
