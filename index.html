@@ -59,7 +59,7 @@ dialog .art{height:320px;font-size:80px}
 </head>
 <body>
 <h1>ANIME CARD WAR CLAUDE</h1>
-<div class="dim">Versão 0.6: modo rápido, histórico e Orochimaru</div>
+<div class="dim">Versão 0.7: modo rápido, histórico e Orochimaru</div>
 <div class="bar"><button id="tabCol">Coleção</button><button id="tabMesa">Jogar online</button></div>
 <main id="view"></main>
 <dialog id="zoom"></dialog>
@@ -170,8 +170,8 @@ function mesa(){
  ${atacante&&!o.field.length?'<div class="bar"><button data-act="direto">Atacar a vida do adversário</button></div>':""}${cem(ini)}</section>
  <section class="player ${minha?"turn":""}">${cab(eu,"Você")}<div class="field grid">${campo(eu)}</div>
  ${minha&&V.fim===null?'<div class="bar"><button data-act="passar">Passar a vez</button></div>':""}
- <h2>Sua mão</h2><div class="grid">${me.hand.map((id,k)=>id>100?especial(id,k):cardHTML(byId[id],{extra:`<button data-act="invocar" data-k="${k}" ${!minha||V.fim!==null||V.invocou||me.field.length>=5?"disabled":""}>Invocar</button>`})).join("")}</div>${cem(eu)}</section>
- <p class="dim">Dano = 60% do ATK − 25% da DEF (mínimo 350); aumentos de ataque contam inteiros. Ataque direto causa metade do ATK. Até 5 em campo, sem ataque no primeiro turno. Normal: 6.000 de vida. Rápido: 4.000 de vida, invocação um turno sim e outro não (livre com o campo vazio) e 20 minutos.</p>`+sairBtn;
+ <h2>Sua mão</h2><div class="grid">${me.hand.map((id,k)=>id>100?especial(id,k):cardHTML(byId[id],{extra:`<button data-act="invocar" data-k="${k}" ${!minha||V.fim!==null||V.invocou||V.espera||me.field.length>=5?"disabled":""}>${V.espera&&minha?"Invoca no próximo turno":"Invocar"}</button>`})).join("")}</div>${cem(eu)}</section>
+ <p class="dim">Dano = 60% do ATK − 25% da DEF (mínimo 350); aumentos de ataque contam inteiros. Ataque direto causa metade do ATK. Até 5 em campo, sem ataque no primeiro turno. Invocação um turno sim e outro não (livre com o campo vazio). Normal: 6.000 de vida. Rápido: 4.000 de vida e no máximo 20 minutos.</p>`+sairBtn;
 }
 async function act(d){
  erro="";

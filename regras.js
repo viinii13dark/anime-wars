@@ -5,7 +5,7 @@ const CARDS_=typeof require==="function"?require("./cartas.js").byId:null;
 const carta=id=>CARDS_?CARDS_[id]:byId[id];
 const CFG={vida:6000,campo:5,minimo:350,porMorte:300,bonusMax:1000,ataque:0.6,defesa:0.25};
 // modo rápido: menos vida, menos invocações e no máximo 20 minutos
-const MODOS={normal:{vida:6000,porMorte:300,deck:26,mao:5,espera:0,minutos:0},rapido:{vida:4000,porMorte:500,deck:16,mao:4,espera:4,minutos:20}};
+const MODOS={normal:{vida:6000,porMorte:300,deck:22,mao:5,espera:4,minutos:0},rapido:{vida:4000,porMorte:500,deck:16,mao:4,espera:4,minutos:20}};
 
 // Habilidades usadas pelo botão. alvo = quantos inimigos escolher
 const ATIVAS={1:0,2:0,4:0,5:0,6:1,7:0,9:0,10:1,11:0,12:0,13:1,15:0,16:0,18:0,19:0,20:0,22:0,23:1,24:0,
@@ -195,6 +195,8 @@ function passar(s,eu){
  if(p.deck.length)p.hand.push(p.deck.shift());
 }
 
+// um turno sim, outro não; com o campo vazio pode sempre
+function emEspera(s,p){return p.field.length>0&&s.rodada-(p.ultima??-99)<MODOS[s.modo||"normal"].espera}
 function jogar(s,eu,pedido){
  const nomes={},anotar=()=>s.p.forEach(p=>p?.field.forEach(f=>nomes[f.u]=carta(f.id).nome));
  anotar();const rodada=Math.ceil(s.rodada/2),antes=s.seq;
@@ -225,8 +227,7 @@ function executar(s,eu,{act,k,a,d,alvos}){
  if(act==="invocar"){
   if(s.invocou)return "Só uma invocação por turno.";
   if(me.field.length>=CFG.campo)return "Campo cheio.";
-  const esperar=MODOS[s.modo||"normal"].espera;
-  if(esperar&&me.field.length&&s.rodada-(me.ultima??-99)<esperar)return "No modo rápido você invoca um turno sim, outro não.";
+  if(emEspera(s,me))return "Você invoca um turno sim, outro não (livre com o campo vazio).";
   if(!Number.isInteger(k)||me.hand[k]===undefined)return "Carta inválida.";
   const [id]=me.hand.splice(k,1),f=novaCarta(s,id);me.field.push(f);s.invocou=true;me.ultima=s.rodada;
   s.log=`${carta(id).nome} entrou em campo.`;ev(s,"invocar",{u:f.u});return ok();
@@ -260,6 +261,6 @@ function executar(s,eu,{act,k,a,d,alvos}){
  if(!alvo)return "Alvo inválido.";
  atacar(s,eu,at,alvo);ok();
 }
-const API={CFG,MODOS,ESP,hpMax,ATIVAS,AUTO,jogar,atkDe,defDe,danoDe};
+const API={emEspera,CFG,MODOS,ESP,hpMax,ATIVAS,AUTO,jogar,atkDe,defDe,danoDe};
 if(typeof module!=="undefined")module.exports=API;else G.REGRAS=API;
 })(this);
