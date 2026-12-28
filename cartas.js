@@ -52,6 +52,7 @@ const RAW=[
 [40,"Renji",BL,"C",1600,2100,"Zabimaru","+300 de dano adicional."]];
 const CARDS=RAW.map(([id,nome,anime,r,def,hp,hab,efeito,pend])=>({id,nome,anime,raridade:R[r],atk:ATAQUE[id],def,hp,hab,efeito,pend}));
 Object.assign(CARDS.find(c=>c.id===27),{hab2:"Senbonzakura Kageyoshi",efeito2:"Todos os inimigos em campo sofrem 200 de dano por 2 rodadas."});
+Object.assign(CARDS.find(c=>c.id===26),{hab2:"Ilusão Perfeita",efeito2:"O próximo personagem que você invocar parece um comum para o inimigo até ser atacado."});
 const byId=Object.fromEntries(CARDS.map(c=>[c.id,c]));
 const ESPECIAIS=[
 ["Evolução Saiyajin",DB,"Goku e Vegeta viram Super Saiyajin 2: +400 ATK, +200 DEF e novo visual.",""],

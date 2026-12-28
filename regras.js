@@ -69,6 +69,7 @@ const reagiu=(s,f,i)=>{ev(s,"habilidade",{id:f.id,u:f.u,el:ELEMENTO[f.id]||"ener
 function atacar(s,eu,a,d){
  const ini=1-eu,c=carta(a.id);a.atacou=true;
  s.log=`${c.nome} atacou ${carta(d.id).nome}.`;
+ if(d.ilusao){delete d.ilusao;s.log=`A ilusão se quebrou: era ${carta(d.id).nome}! `+s.log}
  const livre=!d.par&&!d.usou;
  if(d.id===26&&livre){d.usou=true;reagiu(s,d);
   const aliado=s.p[eu].field.find(f=>f!==a);
@@ -96,10 +97,22 @@ function usar2(s,eu,f){
  if(!c.hab2)return "Essa carta não tem segunda habilidade.";
  if(f.usou2)return "Habilidade já usada.";
  if(f.par)return "Carta paralisada.";
+ const me=s.p[eu];
+ if(f.id===26){
+  if(me.ilusaoPronta)return "A ilusão já está preparada.";
+  f.usou2=true;me.ilusaoPronta=true;delete f.ilusao;s.secreto=true;
+  s.log=`${c.nome} preparou a ${c.hab2}: a próxima carta invocada vai enganar o inimigo.`;return;
+ }
  if(!o.field.length)return "Não há inimigo em campo.";
  f.usou2=true;s.log=`${c.nome} usou ${c.hab2}!`;
  ev(s,"habilidade",{id:f.id,u:f.u,el:"sombra",nome:c.hab2});
  o.field.forEach(x=>{x.sangra={dano:200,turnos:2};ev(s,"sombra",{u:x.u})});
+}
+// Ilusão do Aizen: a carta entra disfarçada de comum para o inimigo
+function disfarcar(s,p,f){
+ if(!p.ilusaoPronta)return;p.ilusaoPronta=false;
+ const comuns=Object.values(CARDS_||byId).filter(c=>c.raridade==="Comum");
+ f.ilusao=comuns[Math.floor(Math.random()*comuns.length)].id;
 }
 function usar(s,eu,f,alvos){
  const ini=1-eu,me=s.p[eu],o=s.p[ini],c=carta(f.id);
@@ -117,7 +130,7 @@ function usar(s,eu,f,alvos){
   if(!x)return "Escolha um inimigo.";
   if(me.field.length>=CFG.campo)return "Seu campo está cheio.";
   o.field.splice(o.field.indexOf(x),1);me.field.push(x);
-  Object.assign(x,{atacou:false,par:false,kamui:null});
+  Object.assign(x,{atacou:false,par:false,kamui:null});delete x.ilusao;
   f.usou=true;s.log=`${c.nome} usou ${c.hab} e puxou ${carta(x.id).nome} para o time!`;
   ev(s,"habilidade",{id:23,u:f.u,el:"gelo"});return;
  }
@@ -207,11 +220,28 @@ function passar(s,eu){
  if(p.deck.length)p.hand.push(p.deck.shift());
 }
 
+// nomes que o inimigo do jogador i não pode ver: [nome verdadeiro, nome falso]
+const disfarces=(s,i)=>(s.p[i]?.field||[]).filter(f=>f.ilusao).map(f=>[carta(f.id).nome,carta(f.ilusao).nome]);
+const trocar=(t,pares)=>pares.reduce((t,[a,b])=>t.split(a).join(b),t);
+// o que o jogador eu enxerga do campo, do log e do histórico
+function oculto(s,eu){
+ const o=1-eu,campo=(s.p[o]?.field||[]).map(f=>{
+  if(!f.ilusao)return f;
+  const falso=carta(f.ilusao),real=carta(f.id);
+  return{u:f.u,id:f.ilusao,hp:Math.max(1,Math.round(falso.hp*f.hp/real.hp)),atacou:f.atacou,usou:false,buffs:[],fraco:f.fraco,par:f.par,fogo:f.fogo,escudo:0,barreira:0,prox:null,kamui:null,esp:[],desvio:0,sangra:f.sangra,evo:0};
+ });
+ const pares=disfarces(s,o);
+ const log=s.secreto&&s.autor!==eu?"O inimigo fez uma jogada secreta.":trocar(s.log,pares);
+ const hist=(s.hist||[]).map(j=>({r:j.r,j:j.j,linhas:j.secreto&&j.j!==eu?["Jogada secreta."]:j.linhas.map(l=>typeof l==="string"?trocar(l,j.disfarces?.[o]||[]):l)}));
+ return{campo,log,hist};
+}
 function jogar(s,eu,pedido){
  const nomes={},anotar=()=>s.p.forEach(p=>p?.field.forEach(f=>nomes[f.u]=carta(f.id).nome));
  anotar();const rodada=Math.ceil(s.rodada/2),antes=s.seq;
+ const secretoAntes=s.secreto;s.secreto=false;
  const erro=executar(s,eu,pedido);
- if(erro||s.seq===antes)return erro;
+ if(erro||s.seq===antes){s.secreto=secretoAntes;return erro}
+ s.autor=eu;
  anotar();
  const linhas=[s.log];
  s.hist||(s.hist=[]);
@@ -223,7 +253,7 @@ function jogar(s,eu,pedido){
   else if(e.t==="vida")linhas.push({p:e.p,n:e.n});
  }
  if(linhas.length===1&&linhas[0]==="Turno passado.")return;
- (s.hist||(s.hist=[])).push({r:rodada,j:eu,linhas});
+ s.hist.push({r:rodada,j:eu,linhas,secreto:!!s.secreto,disfarces:[0,1].map(i=>disfarces(s,i))});
  if(s.hist.length>150)s.hist.shift();
 }
 function executar(s,eu,{act,k,a,d,alvos}){
@@ -241,7 +271,7 @@ function executar(s,eu,{act,k,a,d,alvos}){
   const preco=custo(me.hand[k]);
   if(energia(s,eu)<preco)return `Energia insuficiente: essa carta custa ${preco}.`;
   me.gasto=(me.gasto||0)+preco;
-  const [id]=me.hand.splice(k,1),f=novaCarta(s,id);me.field.push(f);
+  const [id]=me.hand.splice(k,1),f=novaCarta(s,id);me.field.push(f);disfarcar(s,me,f);
   s.log=`${carta(id).nome} entrou em campo.`;ev(s,"invocar",{u:f.u});return ok();
  }
  if(act==="especial"&&Number.isInteger(k)&&me.hand[k]===SACRIFICIO){
@@ -254,7 +284,7 @@ function executar(s,eu,{act,k,a,d,alvos}){
   me.sacrificou=true;me.hand.splice(k,1);
   if(naMao>=0)me.hand.splice(me.hand.indexOf(id),1);else me.deck.splice(noDeck,1);
   sac.forEach(x=>morrer(s,eu,x,{semDano:true}));
-  const novo=novaCarta(s,id);me.field.push(novo);
+  const novo=novaCarta(s,id);me.field.push(novo);disfarcar(s,me,novo);
   s.log=`Sacrifício Supremo! ${carta(id).nome} entrou em campo.`;ev(s,"invocar",{u:novo.u});return ok();
  }
  if(act==="especial"){
@@ -265,7 +295,7 @@ function executar(s,eu,{act,k,a,d,alvos}){
   if(f.par)return "Carta paralisada.";
   if(energia(s,eu)<CUSTO_ESPECIAL)return "Energia insuficiente.";
   me.gasto=(me.gasto||0)+CUSTO_ESPECIAL;
-  me.hand.splice(k,1);f.esp.push(id);
+  me.hand.splice(k,1);f.esp.push(id);delete f.ilusao;
   if(id===102)f.desvio=1;
   if(id===103)f.hp+=300;
   if(id===104){f.buffs.push({atk:0,def:300,turnos:2,haki:true});f.prox={...f.prox,bonus:(f.prox?.bonus||0)+300,haki:300}}
@@ -274,7 +304,8 @@ function executar(s,eu,{act,k,a,d,alvos}){
  const at=me.field.find(f=>f.u===a);
  if(!at)return "Carta inválida.";
  if(act==="habilidade2"){const e=usar2(s,eu,at);if(e)return e;return ok()}
- if(act==="habilidade"){const e=usar(s,eu,at,alvos);if(e)return e;return ok()}
+ if(act==="habilidade"){
+  const disfarce=at.ilusao;delete at.ilusao;const e=usar(s,eu,at,alvos);if(e){if(disfarce)at.ilusao=disfarce;return e}return ok()}
  if(act!=="atacar"&&act!=="direto")return "Ação desconhecida.";
  if(s.rodada===1)return "Sem ataque no primeiro turno.";
  if(at.atacou)return "Essa carta já atacou.";
@@ -288,6 +319,6 @@ function executar(s,eu,{act,k,a,d,alvos}){
  if(!alvo)return "Alvo inválido.";
  atacar(s,eu,at,alvo);ok();
 }
-const API={custo,energia,energiaMax,CUSTO,SACRIFICIO,PRECO,CFG,MODOS,ESP,hpMax,ATIVAS,AUTO,jogar,atkDe,defDe,danoDe};
+const API={oculto,custo,energia,energiaMax,CUSTO,SACRIFICIO,PRECO,CFG,MODOS,ESP,hpMax,ATIVAS,AUTO,jogar,atkDe,defDe,danoDe};
 if(typeof module!=="undefined")module.exports=API;else G.REGRAS=API;
 })(this);

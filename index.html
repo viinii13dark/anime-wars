@@ -59,7 +59,7 @@ dialog .art{height:320px;font-size:80px}
 </head>
 <body>
 <h1>ANIME CARD WAR CLAUDE</h1>
-<div class="dim">Versão 0.8: modo rápido, histórico e Orochimaru</div>
+<div class="dim">Versão 0.9: modo rápido, histórico e Orochimaru</div>
 <div class="bar"><button id="tabCol">Coleção</button><button id="tabMesa">Jogar online</button></div>
 <main id="view"></main>
 <dialog id="zoom"></dialog>
@@ -151,6 +151,7 @@ function mesa(){
   const falta=sacr?(me.field.reduce((t,f)=>t+REGRAS.custo(f.id),0)<REGRAS.PRECO?`Precisa de ${REGRAS.PRECO} de custo em campo`:!V.miticas.length?"Sem Mítica disponível":""):V.energia<2?"Falta energia (⚡2)":!me.field.some(f=>e.ids.includes(f.id)&&!f.esp.includes(id)&&!f.par)?"Sem personagem compatível":"";
   const ativa=sacr?sac?.k===k:usando===k,pode=minha&&V.fim===null&&!falta;
   return `<div class="card especial"><div class="art">✦</div><b>${e.nome}</b><span class="dim">Carta especial · ⚡${sacr?0:2}</span><div class="dim">${e.texto}</div><button data-act="${sacr?"sacri":"esp"}" data-k="${k}" class="${ativa?"on":""}" ${pode?"":"disabled"}>${ativa?"Cancelar":falta||"Usar"}</button></div>`};
+ const botao2=(f,c)=>`<button data-act="hab2" data-k="${f.u}" ${f.usou2||f.par?"disabled":""}>${f.usou2?"Já usada":c.hab2.replace("Senbonzakura ","")}</button>`;
  const campo=i=>V.p[i].field.map(f=>{
   let btn="";
   if(i===eu&&sac)btn=`<button data-act="marcar" data-k="${f.u}" class="${sac.sel.includes(f.u)?"on":""}">${sac.sel.includes(f.u)?"✔ Será sacrificado":`Sacrificar (⚡${REGRAS.custo(f.id)})`}</button>`;
@@ -158,10 +159,10 @@ function mesa(){
   else if(i===eu&&minha&&V.fim===null){
    const c=byId[f.id];
    btn=`<div class="bar"><button data-act="sel" data-k="${f.u}" class="${sel===f.u?"on":""}" ${f.atacou||f.par||V.rodada===1?"disabled":""}>${f.par?"Paralisado":f.atacou?"Já atacou":sel===f.u?"Escolha o alvo":"Atacar"}</button>`+
-    (f.id in REGRAS.ATIVAS?`<button data-act="hab" data-k="${f.u}" class="${mira?.u===f.u?"on":""}" ${f.usou||f.par||f.recarga?"disabled":""}>${f.usou?"Usada":f.recarga?`Recarrega em ${f.recarga}`:mira?.u===f.u?"Cancelar":c.hab2?c.hab:"Habilidade"}</button>${c.hab2?`<button data-act="hab2" data-k="${f.u}" ${f.usou2||f.par?"disabled":""}>${f.usou2?"Kageyoshi usada":"Kageyoshi"}</button>`:""}`:`<span class="dim">${"Automática: "+REGRAS.AUTO[f.id]}</span>`)+"</div>";
+    (f.id in REGRAS.ATIVAS?`<button data-act="hab" data-k="${f.u}" class="${mira?.u===f.u?"on":""}" ${f.usou||f.par||f.recarga?"disabled":""}>${f.usou?"Usada":f.recarga?`Recarrega em ${f.recarga}`:mira?.u===f.u?"Cancelar":c.hab2?c.hab:"Habilidade"}</button>${c.hab2?botao2(f,c):""}`:`<span class="dim">${"Automática: "+REGRAS.AUTO[f.id]}</span>${c.hab2?botao2(f,c):""}`)+"</div>";
   }else if(i===ini&&mira&&!mira.edo)btn=`<button data-act="mirar" data-k="${f.u}" ${mira.alvos.includes(f.u)?"disabled":""}>Mirar habilidade</button>`;
   else if(i===ini&&atacante)btn=`<button data-act="atacar" data-k="${f.u}">Atacar esta (−${fmt(REGRAS.danoDe(atacante,f))} HP)</button>`;
-  const st=[`ATK atual ${fmt(REGRAS.atkDe(f))}`,f.fogo&&"🔥 queimando",f.sangra&&"🌸 pétalas",f.evo&&`📈 evolução +${f.evo}`,f.par&&"❄️ paralisado",f.fraco&&"🌀 enfraquecido",f.escudo&&"🛡️ anula o próximo",f.barreira&&"🛡️ Susanoo 800",f.kamui!==null&&"🌀 Kamui pronto",f.prox&&"⚡ ataque reforçado",...f.esp.map(x=>"✦ "+REGRAS.ESP[x].selo),f.desvio&&"💨 desviando"].filter(Boolean);
+  const st=[`ATK atual ${fmt(REGRAS.atkDe(f))}`,f.fogo&&"🔥 queimando",f.sangra&&"🌸 pétalas",f.evo&&`📈 evolução +${f.evo}`,f.par&&"❄️ paralisado",f.fraco&&"🌀 enfraquecido",f.escudo&&"🛡️ anula o próximo",f.barreira&&"🛡️ Susanoo 800",f.kamui!==null&&"🌀 Kamui pronto",f.prox&&"⚡ ataque reforçado",...f.esp.map(x=>"✦ "+REGRAS.ESP[x].selo),f.desvio&&"💨 desviando",f.ilusao&&`🎭 o inimigo vê ${byId[f.ilusao].nome}`].filter(Boolean);
   return cardHTML({...byId[f.id],hp:REGRAS.hpMax(f)},{hp:f.hp,extra:`<div class="status">${st.map(x=>`<span>${x}</span>`).join("")}</div>`+btn})
    .replace('<div class="card ',`<div data-u="${f.u}" class="card ${f.fogo?"queimando ":""}${f.par?"parada ":""}${f.esp.length?"evoluida e"+f.esp.join(" e")+" ":""}`)}).join("")||'<span class="dim">Vazio</span>';
  const cab=(i,n)=>`<b>${n}</b> · Vida ${fmt(V.p[i].vida)} HP · Deck ${V.p[i].deck} · Mão ${V.p[i].mao}${i===V.turn&&i===V.eu?` · <b>⚡ ${V.energia}/${V.energiaMax}</b>`:""}`;
