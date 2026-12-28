@@ -5,7 +5,12 @@ const CARDS_=typeof require==="function"?require("./cartas.js").byId:null;
 const carta=id=>CARDS_?CARDS_[id]:byId[id];
 const CFG={vida:6000,campo:5,minimo:350,porMorte:300,bonusMax:1000,ataque:0.6,defesa:0.25};
 // modo rápido: menos vida, menos invocações e no máximo 20 minutos
-const MODOS={normal:{vida:6000,porMorte:300,deck:22,mao:5,espera:4,minutos:0},rapido:{vida:4000,porMorte:500,deck:16,mao:4,espera:4,minutos:20}};
+const MODOS={normal:{vida:6000,porMorte:300,deck:22,mao:5,minutos:0,turnos:0},rapido:{vida:4000,porMorte:500,deck:16,mao:4,minutos:20,turnos:12}};
+// energia: começa com 1, ganha +1 por turno até 6 e enche de novo a cada turno
+const CUSTO={"Comum":1,"Rara":2,"Épica":3,"Lendária":4,"Mítica":5},CUSTO_ESPECIAL=2,ENERGIA_MAX=6,SACRIFICIO=105,PRECO=6;
+const custo=id=>id===SACRIFICIO?0:id>100?CUSTO_ESPECIAL:CUSTO[carta(id).raridade];
+const energiaMax=s=>Math.min(ENERGIA_MAX,Math.ceil(s.rodada/2));
+const energia=(s,i)=>energiaMax(s)-(s.turn===i?s.p[i].gasto||0:0);
 
 // Habilidades usadas pelo botão. alvo = quantos inimigos escolher
 const ATIVAS={1:0,2:0,4:0,5:0,6:1,7:0,9:0,10:1,11:0,12:0,13:1,15:0,16:0,18:0,19:0,20:0,22:0,23:1,24:0,
@@ -17,7 +22,8 @@ const ESP={
 101:{nome:"Evolução Saiyajin",ids:[1,2],selo:"Super Saiyajin 2",texto:"Goku ou Vegeta: +400 ATK e +200 DEF.",el:"raio"},
 102:{nome:"Relâmpago Amarelo",ids:[9,14],selo:"Desvio",texto:"Minato ou Naruto: recebe metade do dano até o fim do próximo turno inimigo.",el:"raio"},
 103:{nome:"Bankai",ids:[25,26,27,28,29,30,31,32,39,40],selo:"Bankai",texto:"Personagem de Bleach: +300 HP e +200 ATK.",el:"sombra"},
-104:{nome:"Haki do Armamento",ids:[17,18,19,20,21,22,23,24,37,38],selo:"Haki",texto:"Personagem de One Piece: +300 DEF e +300 de dano no próximo ataque, por 2 turnos.",el:"sombra"}};
+104:{nome:"Haki do Armamento",ids:[17,18,19,20,21,22,23,24,37,38],selo:"Haki",texto:"Personagem de One Piece: +300 DEF e +300 de dano no próximo ataque, por 2 turnos.",el:"sombra"},
+105:{nome:"Sacrifício Supremo",ids:[],selo:"Sacrifício",texto:"Sacrifique personagens seus que somem 6 de custo e traga uma Mítica da mão ou do baralho, sem gastar energia.",el:"sombra"}};
 const hpMax=f=>carta(f.id).hp+(f.esp.includes(103)?300:0);
 // Visual da animação
 const ELEMENTO={6:"raio",10:"fogo",19:"fogo",20:"fogo",32:"gelo",38:"raio",14:"raio",25:"sombra",11:"sombra",26:"sombra",31:"sombra",41:"sombra",5:"cura",29:"cura",35:"cura",39:"cura",12:"escudo",1:"escudo",15:"escudo"};
@@ -180,7 +186,13 @@ function passar(s,eu){
  s.p[1-eu].field.forEach(f=>f.desvio=0);
  // o enfraquecimento do Itachi dura até o fim do turno de quem o sofreu
  s.p[eu].field.forEach(f=>f.fraco=0);
- s.turn=ini;s.rodada++;s.invocou=false;
+ // limite de turnos do modo rápido: vence quem tiver mais vida (ou mais cartas)
+ const limite=MODOS[s.modo||"normal"].turnos;
+ if(limite&&s.rodada>=limite*2){
+  const [a,b]=s.p,dif=a.vida-b.vida||a.field.length-b.field.length;
+  s.fim=dif>0?0:dif<0?1:-1;s.log="Fim dos turnos!";return;
+ }
+ s.p[ini].gasto=0;s.turn=ini;s.rodada++;s.invocou=false;
  const p=s.p[ini];p.field.forEach(f=>f.atacou=false);
  // Evolução Constante: +100 a cada rodada que o Cell continua vivo
  for(const f of p.field)if(f.id===8){f.evo+=100;s.log+=` Cell evoluiu: +100 de ataque.`}
@@ -195,8 +207,6 @@ function passar(s,eu){
  if(p.deck.length)p.hand.push(p.deck.shift());
 }
 
-// um turno sim, outro não; com o campo vazio pode sempre
-function emEspera(s,p){return p.field.length>0&&s.rodada-(p.ultima??-99)<MODOS[s.modo||"normal"].espera}
 function jogar(s,eu,pedido){
  const nomes={},anotar=()=>s.p.forEach(p=>p?.field.forEach(f=>nomes[f.u]=carta(f.id).nome));
  anotar();const rodada=Math.ceil(s.rodada/2),antes=s.seq;
@@ -225,12 +235,27 @@ function executar(s,eu,{act,k,a,d,alvos}){
  s.ev=[];
  if(act==="passar"){passar(s,eu);return ok()}
  if(act==="invocar"){
-  if(s.invocou)return "Só uma invocação por turno.";
   if(me.field.length>=CFG.campo)return "Campo cheio.";
-  if(emEspera(s,me))return "Você invoca um turno sim, outro não (livre com o campo vazio).";
   if(!Number.isInteger(k)||me.hand[k]===undefined)return "Carta inválida.";
-  const [id]=me.hand.splice(k,1),f=novaCarta(s,id);me.field.push(f);s.invocou=true;me.ultima=s.rodada;
+  if(me.hand[k]>100)return "Carta inválida.";
+  const preco=custo(me.hand[k]);
+  if(energia(s,eu)<preco)return `Energia insuficiente: essa carta custa ${preco}.`;
+  me.gasto=(me.gasto||0)+preco;
+  const [id]=me.hand.splice(k,1),f=novaCarta(s,id);me.field.push(f);
   s.log=`${carta(id).nome} entrou em campo.`;ev(s,"invocar",{u:f.u});return ok();
+ }
+ if(act==="especial"&&Number.isInteger(k)&&me.hand[k]===SACRIFICIO){
+  // Sacrifício Supremo: sacrifica personagens (custo somado 6+) e traz uma Mítica da mão ou do baralho
+  const sac=[...new Set(Array.isArray(alvos)?alvos:[])].map(u=>me.field.find(x=>x.u===u)).filter(Boolean);
+  const id=d,naMao=me.hand.indexOf(id),noDeck=me.deck.indexOf(id);
+  if(me.sacrificou)return "O Sacrifício Supremo só pode ser usado uma vez.";
+  if(!(id<100)||carta(id)?.raridade!=="Mítica"||(naMao<0&&noDeck<0))return "Escolha uma Mítica da sua mão ou do baralho.";
+  if(sac.reduce((t,x)=>t+custo(x.id),0)<PRECO)return `Os sacrificados precisam somar ${PRECO} de custo.`;
+  me.sacrificou=true;me.hand.splice(k,1);
+  if(naMao>=0)me.hand.splice(me.hand.indexOf(id),1);else me.deck.splice(noDeck,1);
+  sac.forEach(x=>morrer(s,eu,x,{semDano:true}));
+  const novo=novaCarta(s,id);me.field.push(novo);
+  s.log=`Sacrifício Supremo! ${carta(id).nome} entrou em campo.`;ev(s,"invocar",{u:novo.u});return ok();
  }
  if(act==="especial"){
   const id=Number.isInteger(k)?me.hand[k]:undefined,e=ESP[id],f=me.field.find(f=>f.u===a);
@@ -238,6 +263,8 @@ function executar(s,eu,{act,k,a,d,alvos}){
   if(!e.ids.includes(f.id))return "Essa especial não combina com esse personagem.";
   if(f.esp.includes(id))return "Essa carta já tem essa especial.";
   if(f.par)return "Carta paralisada.";
+  if(energia(s,eu)<CUSTO_ESPECIAL)return "Energia insuficiente.";
+  me.gasto=(me.gasto||0)+CUSTO_ESPECIAL;
   me.hand.splice(k,1);f.esp.push(id);
   if(id===102)f.desvio=1;
   if(id===103)f.hp+=300;
@@ -261,6 +288,6 @@ function executar(s,eu,{act,k,a,d,alvos}){
  if(!alvo)return "Alvo inválido.";
  atacar(s,eu,at,alvo);ok();
 }
-const API={emEspera,CFG,MODOS,ESP,hpMax,ATIVAS,AUTO,jogar,atkDe,defDe,danoDe};
+const API={custo,energia,energiaMax,CUSTO,SACRIFICIO,PRECO,CFG,MODOS,ESP,hpMax,ATIVAS,AUTO,jogar,atkDe,defDe,danoDe};
 if(typeof module!=="undefined")module.exports=API;else G.REGRAS=API;
 })(this);

@@ -59,7 +59,7 @@ dialog .art{height:320px;font-size:80px}
 </head>
 <body>
 <h1>ANIME CARD WAR CLAUDE</h1>
-<div class="dim">Versão 0.7: modo rápido, histórico e Orochimaru</div>
+<div class="dim">Versão 0.8: modo rápido, histórico e Orochimaru</div>
 <div class="bar"><button id="tabCol">Coleção</button><button id="tabMesa">Jogar online</button></div>
 <main id="view"></main>
 <dialog id="zoom"></dialog>
@@ -102,7 +102,7 @@ function lista(){
  $("list").innerHTML=h;
 }
 
-let V=null,sess=null,es=null,sel=null,mira=null,usando=null,visto=null,erro="",online=true,fila=Promise.resolve();
+let V=null,sess=null,es=null,sel=null,mira=null,usando=null,sac=null,visto=null,erro="",online=true,fila=Promise.resolve();
 try{sess=JSON.parse(sessionStorage.getItem("war"))}catch{}
 const salvar=()=>{try{sessionStorage.setItem("war",JSON.stringify(sess))}catch{}};
 async function api(url,body){
@@ -117,7 +117,7 @@ function conectar(){
   novo.ate=novo.resta===null?null:Date.now()+novo.resta;
   // as animações entram em fila; o que morre só some depois delas
   fila=fila.then(async()=>{
-   const animaveis=visto!==null&&novo.seq>visto&&ui.tab==="mesa";visto=novo.seq;sel=null;mira=null;usando=null;
+   const animaveis=visto!==null&&novo.seq>visto&&ui.tab==="mesa";visto=novo.seq;sel=null;mira=null;usando=null;sac=null;
    const antes=novo.ev.filter(x=>x.t!=="invocar"),depois=novo.ev.filter(x=>x.t==="invocar");
    if(animaveis&&V)await animar(antes);
    V=novo;if(ui.tab==="mesa")mesa();
@@ -138,7 +138,7 @@ function mesa(){
  const aviso=erro?`<p class="warn">${erro}</p>`:"";
  if(!sess){
   const convite=(new URLSearchParams(location.search).get("sala")||"").replace(/[^A-Za-z0-9]/g,"");
-  $("view").innerHTML=`${aviso}<div class="bar"><button data-act="criar" data-modo="rapido">Criar sala rápida (até 20 min)</button><button data-act="criar" data-modo="normal">Criar sala normal</button></div>
+  $("view").innerHTML=`${aviso}<div class="bar"><button data-act="criar" data-modo="rapido">Criar sala rápida (12 turnos)</button><button data-act="criar" data-modo="normal">Criar sala normal</button></div>
   <div class="bar"><input id="cod" maxlength="5" placeholder="Código da sala" value="${convite}"><button data-act="entrar">Entrar</button></div>`;return}
  const sairBtn='<div class="bar"><button data-act="sair">Sair da sala</button></div>';
  if(!V){$("view").innerHTML="<p>Conectando...</p>"+sairBtn;return}
@@ -146,11 +146,14 @@ function mesa(){
  const eu=V.eu,ini=1-eu,minha=V.turn===eu,me=V.p[eu],o=V.p[ini];
  const atacante=me.field.find(f=>f.u===sel);
  const pedida=usando===null?null:REGRAS.ESP[me.hand[usando]];
- const especial=(id,k)=>{const e=REGRAS.ESP[id],pode=minha&&V.fim===null&&me.field.some(f=>e.ids.includes(f.id)&&!f.esp.includes(id)&&!f.par);
-  return `<div class="card especial"><div class="art">✦</div><b>${e.nome}</b><span class="dim">Carta especial</span><div class="dim">${e.texto}</div><button data-act="esp" data-k="${k}" class="${usando===k?"on":""}" ${pode?"":"disabled"}>${usando===k?"Cancelar":pode?"Usar":"Sem personagem compatível"}</button></div>`};
+ const somaSac=sac?me.field.filter(f=>sac.sel.includes(f.u)).reduce((t,f)=>t+REGRAS.custo(f.id),0):0;
+ const especial=(id,k)=>{const e=REGRAS.ESP[id],sacr=id===REGRAS.SACRIFICIO;
+  const falta=sacr?(me.field.reduce((t,f)=>t+REGRAS.custo(f.id),0)<REGRAS.PRECO?`Precisa de ${REGRAS.PRECO} de custo em campo`:!V.miticas.length?"Sem Mítica disponível":""):V.energia<2?"Falta energia (⚡2)":!me.field.some(f=>e.ids.includes(f.id)&&!f.esp.includes(id)&&!f.par)?"Sem personagem compatível":"";
+  const ativa=sacr?sac?.k===k:usando===k,pode=minha&&V.fim===null&&!falta;
+  return `<div class="card especial"><div class="art">✦</div><b>${e.nome}</b><span class="dim">Carta especial · ⚡${sacr?0:2}</span><div class="dim">${e.texto}</div><button data-act="${sacr?"sacri":"esp"}" data-k="${k}" class="${ativa?"on":""}" ${pode?"":"disabled"}>${ativa?"Cancelar":falta||"Usar"}</button></div>`};
  const campo=i=>V.p[i].field.map(f=>{
   let btn="";
-  if(false){}
+  if(i===eu&&sac)btn=`<button data-act="marcar" data-k="${f.u}" class="${sac.sel.includes(f.u)?"on":""}">${sac.sel.includes(f.u)?"✔ Será sacrificado":`Sacrificar (⚡${REGRAS.custo(f.id)})`}</button>`;
   else if(i===eu&&pedida){if(pedida.ids.includes(f.id)&&!f.esp.includes(me.hand[usando])&&!f.par)btn=`<button data-act="aplicar" data-k="${f.u}">Usar aqui</button>`;}
   else if(i===eu&&minha&&V.fim===null){
    const c=byId[f.id];
@@ -161,17 +164,17 @@ function mesa(){
   const st=[`ATK atual ${fmt(REGRAS.atkDe(f))}`,f.fogo&&"🔥 queimando",f.sangra&&"🌸 pétalas",f.evo&&`📈 evolução +${f.evo}`,f.par&&"❄️ paralisado",f.fraco&&"🌀 enfraquecido",f.escudo&&"🛡️ anula o próximo",f.barreira&&"🛡️ Susanoo 800",f.kamui!==null&&"🌀 Kamui pronto",f.prox&&"⚡ ataque reforçado",...f.esp.map(x=>"✦ "+REGRAS.ESP[x].selo),f.desvio&&"💨 desviando"].filter(Boolean);
   return cardHTML({...byId[f.id],hp:REGRAS.hpMax(f)},{hp:f.hp,extra:`<div class="status">${st.map(x=>`<span>${x}</span>`).join("")}</div>`+btn})
    .replace('<div class="card ',`<div data-u="${f.u}" class="card ${f.fogo?"queimando ":""}${f.par?"parada ":""}${f.esp.length?"evoluida e"+f.esp.join(" e")+" ":""}`)}).join("")||'<span class="dim">Vazio</span>';
- const cab=(i,n)=>`<b>${n}</b> · Vida ${fmt(V.p[i].vida)} HP · Deck ${V.p[i].deck} · Mão ${V.p[i].mao}`;
+ const cab=(i,n)=>`<b>${n}</b> · Vida ${fmt(V.p[i].vida)} HP · Deck ${V.p[i].deck} · Mão ${V.p[i].mao}${i===V.turn&&i===V.eu?` · <b>⚡ ${V.energia}/${V.energiaMax}</b>`:""}`;
  const cem=i=>`<div class="dim">Cemitério (${V.p[i].grave.length}): ${V.p[i].grave.map(id=>byId[id].nome).join(", ")||"vazio"}</div>`;
  const cemiterio=mira?.edo?`<div class="bar"><b>Edo Tensei: quem volta?</b>${[...new Set(o.grave)].map(id=>`<button data-act="mirar" data-k="${id}">${byId[id].nome}</button>`).join("")}<button data-act="hab" data-k="${mira.u}" class="on">Cancelar</button></div>`:"";
- $("view").innerHTML=`${aviso}${online?"":'<p class="warn">Reconectando...</p>'}${cemiterio}
- <h2>${V.fim!==null?(V.fim===-1?"Empate!":V.fim===eu?"Você venceu!":"Você perdeu."):minha?"Sua vez":"Vez do adversário"}</h2><p class="dim">Sala ${V.code}${V.modo==="rapido"?' · modo rápido · <b id="relogio"></b>':""}. ${V.log}</p>
+ $("view").innerHTML=`${aviso}${online?"":'<p class="warn">Reconectando...</p>'}${cemiterio}${sac?`<div class="bar"><b>Sacrifício: ${somaSac}/${REGRAS.PRECO} de custo.</b>${somaSac>=REGRAS.PRECO?V.miticas.map(id=>`<button data-act="mitica" data-k="${id}">Trazer ${byId[id].nome}</button>`).join(""):" Marque cartas do seu campo."}</div>`:""}
+ <h2>${V.fim!==null?(V.fim===-1?"Empate!":V.fim===eu?"Você venceu!":"Você perdeu."):minha?"Sua vez":"Vez do adversário"}</h2><p class="dim">Sala ${V.code}${V.modo==="rapido"?' · modo rápido · turno '+Math.min(12,Math.ceil(V.rodada/2))+'/12 · <b id="relogio"></b>':""}. ${V.log}</p>
  <section class="player ${minha?"":"turn"}">${cab(ini,"Adversário")}<div class="field grid">${campo(ini)}</div>
  ${atacante&&!o.field.length?'<div class="bar"><button data-act="direto">Atacar a vida do adversário</button></div>':""}${cem(ini)}</section>
  <section class="player ${minha?"turn":""}">${cab(eu,"Você")}<div class="field grid">${campo(eu)}</div>
  ${minha&&V.fim===null?'<div class="bar"><button data-act="passar">Passar a vez</button></div>':""}
- <h2>Sua mão</h2><div class="grid">${me.hand.map((id,k)=>id>100?especial(id,k):cardHTML(byId[id],{extra:`<button data-act="invocar" data-k="${k}" ${!minha||V.fim!==null||V.invocou||V.espera||me.field.length>=5?"disabled":""}>${V.espera&&minha?"Invoca no próximo turno":"Invocar"}</button>`})).join("")}</div>${cem(eu)}</section>
- <p class="dim">Dano = 60% do ATK − 25% da DEF (mínimo 350); aumentos de ataque contam inteiros. Ataque direto causa metade do ATK. Até 5 em campo, sem ataque no primeiro turno. Invocação um turno sim e outro não (livre com o campo vazio). Normal: 6.000 de vida. Rápido: 4.000 de vida e no máximo 20 minutos.</p>`+sairBtn;
+ <h2>Sua mão</h2><div class="grid">${me.hand.map((id,k)=>id>100?especial(id,k):cardHTML(byId[id],{extra:`<button data-act="invocar" data-k="${k}" ${!minha||V.fim!==null||V.energia<REGRAS.custo(id)||me.field.length>=5?"disabled":""}>${minha&&V.energia<REGRAS.custo(id)?"Falta energia":"Invocar"} (⚡${REGRAS.custo(id)})</button>`})).join("")}</div>${cem(eu)}</section>
+ <p class="dim">Dano = 60% do ATK − 25% da DEF (mínimo 350); aumentos de ataque contam inteiros. Ataque direto causa metade do ATK. Até 5 em campo, sem ataque no primeiro turno. Energia: 1 no primeiro turno, +1 por turno até 6. Custos: Comum 1, Rara 2, Épica 3, Lendária 4, Mítica 5, especial 2. Normal: 6.000 de vida. Rápido: 4.000 de vida, 12 turnos para cada um e no máximo 20 minutos.</p>`+sairBtn;
 }
 async function act(d){
  erro="";
@@ -179,6 +182,10 @@ async function act(d){
  if(d.act==="entrar")return entrar("/api/entrar",{code:$("cod").value.trim().toUpperCase()});
  if(d.act==="sair")return sair();
  const enviar=async extra=>{await api("/api/acao",{...sess,...extra});if(erro)mesa()};
+ if(d.act==="sacri"){sac=sac?null:{k:+d.k,sel:[]};sel=mira=usando=null;return mesa()}
+ if(d.act==="marcar"){const u=+d.k;sac.sel=sac.sel.includes(u)?sac.sel.filter(x=>x!==u):[...sac.sel,u];return mesa()}
+ if(d.act==="mitica"){const p={act:"especial",k:sac.k,d:+d.k,alvos:sac.sel};sac=null;return enviar(p)}
+ sac=null;
  if(d.act==="esp"){usando=usando===+d.k?null:+d.k;sel=mira=null;return mesa()}
  if(d.act==="aplicar"){const k=usando;usando=null;return enviar({act:"especial",k,a:+d.k})}
  usando=null;

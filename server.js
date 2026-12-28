@@ -2,7 +2,7 @@
 const http=require("http"),fs=require("fs"),path=require("path"),crypto=require("crypto");
 const {CARDS,byId}=require("./cartas.js");
 const {responderFoto}=require("./busca-fotos.js");
-const {jogar,ESP,MODOS,emEspera}=require("./regras.js");
+const {jogar,ESP,MODOS,energia,energiaMax}=require("./regras.js");
 const salas=new Map();
 const FILES={"/":["index.html","text/html"],"/cartas.js":["cartas.js","text/javascript"],"/regras.js":["regras.js","text/javascript"],"/anim.js":["anim.js","text/javascript"],"/cutscene.js":["cutscene.js","text/javascript"],
  "/cutscenes/law.mp4":["cutscenes/law.mp4","video/mp4"],"/cutscenes/saiyajin.mp4":["cutscenes/saiyajin.mp4","video/mp4"]};
@@ -12,7 +12,7 @@ function jogador(modo){const m=MODOS[modo],deck=embaralhar([...embaralhar(CARDS.
 function codigo(){const A="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";let c;do{c=Array.from({length:5},()=>A[crypto.randomInt(A.length)]).join("")}while(salas.has(c));return c}
 
 // Cada jogador recebe só a própria mão
-function visao(s,eu){return{code:s.code,eu,pronto:!!s.p[1],turn:s.turn,rodada:s.rodada,invocou:s.invocou,fim:s.fim,log:s.log,seq:s.seq,ev:s.ev,modo:s.modo,hist:s.hist||[],espera:s.p[eu]?emEspera(s,s.p[eu]):false,resta:s.fimEm?Math.max(0,s.fimEm-Date.now()):null,
+function visao(s,eu){return{code:s.code,eu,pronto:!!s.p[1],turn:s.turn,rodada:s.rodada,invocou:s.invocou,fim:s.fim,log:s.log,seq:s.seq,ev:s.ev,modo:s.modo,hist:s.hist||[],energia:s.p[eu]?energia(s,eu):0,energiaMax:energiaMax(s),miticas:s.p[eu]?[...new Set([...s.p[eu].hand,...s.p[eu].deck].filter(id=>id<100&&byId[id].raridade==="Mítica"))]:[],resta:s.fimEm?Math.max(0,s.fimEm-Date.now()):null,
  p:s.p.map((p,i)=>({vida:p.vida,deck:p.deck.length,mao:p.hand.length,hand:i===eu?p.hand:[],field:p.field,grave:p.grave}))}}
 function avisar(s){s.ts=Date.now();s.p.forEach((p,i)=>p.res?.write(`data: ${JSON.stringify(visao(s,i))}\n\n`))}
 

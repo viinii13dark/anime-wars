@@ -57,6 +57,7 @@ const ESPECIAIS=[
 ["Evolução Saiyajin",DB,"Goku e Vegeta viram Super Saiyajin 2: +400 ATK, +200 DEF e novo visual.",""],
 ["Relâmpago Amarelo",NA,"Minato e Naruto: mais velocidade e desvio parcial ao receber ataque, por 1 turno.","Porcentagem a definir (50% sugerido)."],
 ["Bankai",BL,"+300 HP e +200 ATK para personagens de Bleach.","Proposta: compatibilidade e duração a definir."],
-["Haki do Armamento",OP,"+300 DEF e próximo ataque com +300 de dano, durante 2 turnos, para personagens de One Piece.",""]];
+["Haki do Armamento",OP,"+300 DEF e próximo ataque com +300 de dano, durante 2 turnos, para personagens de One Piece.",""],
+["Sacrifício Supremo","Todos","Sacrifique personagens seus que somem 6 de custo e traga uma Mítica da mão ou do baralho.",""]];
 
 if(typeof module!=="undefined")module.exports={CARDS,byId,ATK,ESPECIAIS,DB,NA,OP,BL};
